@@ -162,6 +162,12 @@
             </a>
           </li>
           <li class="nav-item">
+            <a href="#" class="nav-link" data-section="resultado-periodo" data-rol-min="ENCARGADO">
+              <i class="nav-icon fas fa-scale-balanced"></i>
+              <p>Resultado del Período</p>
+            </a>
+          </li>
+          <li class="nav-item">
             <a href="#" class="nav-link" data-section="reportes-compras" data-rol-min="ENCARGADO">
               <i class="nav-icon fas fa-chart-line"></i>
               <p>Compras y Gastos</p>
@@ -795,7 +801,7 @@
       <div class="content-header">
         <div class="container-fluid">
           <div class="row mb-2 align-items-center">
-            <div class="col-sm-8"><h1 class="m-0 font-weight-bold text-dark"><i class="fas fa-chart-line mr-2 text-warning"></i>Reportes de Compras</h1></div>
+            <div class="col-sm-8"><h1 class="m-0 font-weight-bold text-dark"><i class="fas fa-chart-line mr-2 text-warning"></i>Compras y Gastos</h1></div>
           </div>
         </div>
       </div>
@@ -804,10 +810,11 @@
         <div class="card-header">
           <!-- Solapas: las atiende reporteCompras.js (data-rc-tab) -->
           <ul class="nav nav-pills mb-3">
-            <li class="nav-item"><a class="nav-link active" href="#" data-rc-tab="gasto"><i class="fas fa-coins mr-1"></i> Gasto</a></li>
+            <li class="nav-item"><a class="nav-link active" href="#" data-rc-tab="gasto"><i class="fas fa-coins mr-1"></i> Compras</a></li>
             <li class="nav-item"><a class="nav-link" href="#" data-rc-tab="ritmo"><i class="fas fa-boxes mr-1"></i> Cantidades y ritmo</a></li>
             <li class="nav-item"><a class="nav-link" href="#" data-rc-tab="comparativo"><i class="fas fa-balance-scale mr-1"></i> Comparativo</a></li>
             <li class="nav-item"><a class="nav-link" href="#" data-rc-tab="precios"><i class="fas fa-chart-line mr-1"></i> Evolución de precios</a></li>
+            <li class="nav-item"><a class="nav-link" href="#" data-rc-tab="gastos"><i class="fas fa-file-invoice-dollar mr-1"></i> Gastos por categoría</a></li>
           </ul>
 
           <div class="form-row align-items-end">
@@ -839,7 +846,7 @@
               <button class="btn btn-sm btn-dark btn-block" id="btn-rc-generar"><i class="fas fa-search mr-1"></i> Generar</button>
             </div>
           </div>
-          <div class="small text-muted">El gasto se cuenta por fecha de la compra (no de pago) y no incluye las compras anuladas.</div>
+          <div class="small text-muted" id="rc-nota-criterio">Las compras se cuentan por fecha de la compra (no de pago) y no incluyen las compras anuladas.</div>
         </div>
 
         <!-- PANEL: GASTO -->
@@ -915,6 +922,28 @@
             </table>
           </div>
           <div class="small text-muted px-3 py-2">El período anterior tiene la misma cantidad de días y termina el día antes del "Desde". Si el gasto sube y la cantidad no, subió el precio.</div>
+        </div>
+
+        <!-- PANEL: GASTOS POR CATEGORÍA (script 72, D50) -->
+        <div class="card-body p-0 d-none" id="rc-panel-gastos">
+          <div id="rc-gastos-resumen" class="small text-muted px-3 pt-2"></div>
+          <div class="table-responsive">
+            <table class="table table-hover table-striped mb-0">
+              <thead class="bg-light">
+                <tr>
+                  <th style="width: 50px">#</th>
+                  <th>Categoría</th>
+                  <th class="text-center">Gastos</th>
+                  <th class="text-right">Total</th>
+                  <th>% del total</th>
+                </tr>
+              </thead>
+              <tbody id="rc-gastos-body">
+                <tr><td colspan="5" class="text-center text-muted py-3">Elegí un rango de fechas y apretá Generar.</td></tr>
+              </tbody>
+              <tfoot id="rc-gastos-pie"></tfoot>
+            </table>
+          </div>
         </div>
 
         <!-- PANEL: EVOLUCIÓN DE PRECIOS -->
@@ -1534,6 +1563,92 @@
                 <div id="resumen-grupos-entregado" class="mt-3"></div>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN: RESULTADO DEL PERÍODO (reporteResultado.js, script 72). Base caja (D49). -->
+    <section id="sec-resultado-periodo" class="modulo-app d-none">
+      <div class="container-fluid pt-3">
+        <div id="contenedor-kpis-resultado"></div>
+
+        <div class="card card-outline card-primary">
+          <div class="card-header">
+            <h3 class="card-title font-weight-bold">
+              <i class="fas fa-scale-balanced mr-2"></i>Resultado del Período
+            </h3>
+          </div>
+
+          <div class="card-body p-3">
+            <div class="row align-items-end mb-2">
+              <div class="col-md-3 col-sm-6 mb-2 mb-md-0">
+                <label for="filtro-res-desde" class="small font-weight-bold mb-1">Fecha Desde:</label>
+                <input type="date" id="filtro-res-desde" class="form-control form-control-sm">
+              </div>
+              <div class="col-md-3 col-sm-6 mb-2 mb-md-0">
+                <label for="filtro-res-hasta" class="small font-weight-bold mb-1">Fecha Hasta:</label>
+                <input type="date" id="filtro-res-hasta" class="form-control form-control-sm">
+              </div>
+              <div class="col-md-2 col-sm-4">
+                <button type="button" class="btn btn-primary btn-block" id="btn-filtrar-resultado">
+                  <i class="fas fa-filter mr-1"></i> Filtrar
+                </button>
+              </div>
+            </div>
+            <!-- Rangos rápidos: los atiende reporteResultado.js (data-res-rango) -->
+            <div class="mb-3">
+              <button type="button" class="btn btn-outline-dark mr-1 mb-1" data-res-rango="hoy"><i class="fas fa-calendar-day mr-1"></i> Hoy</button>
+              <button type="button" class="btn btn-outline-dark mr-1 mb-1" data-res-rango="semana"><i class="fas fa-calendar-week mr-1"></i> Esta semana</button>
+              <button type="button" class="btn btn-outline-dark mr-1 mb-1" data-res-rango="mes"><i class="fas fa-calendar mr-1"></i> Este mes</button>
+              <button type="button" class="btn btn-outline-dark mr-1 mb-1" data-res-rango="mes-anterior"><i class="fas fa-calendar-minus mr-1"></i> Mes anterior</button>
+            </div>
+
+            <h5 class="font-weight-bold mb-2">Cómo se llega al resultado</h5>
+            <div class="table-responsive">
+              <table class="table table-bordered table-hover mb-0">
+                <thead class="thead-dark">
+                  <tr>
+                    <th>Concepto</th>
+                    <th class="text-right">Período actual</th>
+                    <th class="text-right">Período anterior</th>
+                    <th class="text-right">Variación</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-resultado">
+                  <tr><td colspan="4" class="text-center text-muted py-3">Elegí un rango de fechas y apretá Filtrar.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="small text-muted mt-2 mb-0">Base caja: cuenta lo que se cobró y lo que se pagó en el período, sin importar cuándo se compró ni cuándo se entregó. El cobrado neto son los cobros menos las devoluciones de venta, por fecha de pago, igual que en Ventas por Período (los traspasos no se incluyen). Los pagos a proveedores y los gastos se cuentan por la fecha del pago o del gasto; los anulados no cuentan. Los retiros del dueño van aparte y no restan del resultado. No es la ganancia contable: una compra grande pagada en el período baja el resultado aunque el insumo se use después. El detalle de los gastos por categoría está en Compras y Gastos.</p>
+
+            <h5 class="font-weight-bold mt-4 mb-1">Retiros <span class="small text-muted font-weight-normal">(no entran en el resultado)</span></h5>
+            <p class="small mb-2" id="res-retiros-resumen"></p>
+            <div class="table-responsive">
+              <table class="table table-bordered table-hover mb-0">
+                <thead class="thead-dark">
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Concepto</th>
+                    <th>Cuenta</th>
+                    <th>Sale de</th>
+                    <th class="text-right">Monto</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-res-retiros">
+                  <tr><td colspan="5" class="text-center text-muted py-3">Elegí un rango de fechas y apretá Filtrar.</td></tr>
+                </tbody>
+                <tfoot class="bg-light font-weight-bold" id="tfoot-res-retiros" style="display: none;">
+                  <tr>
+                    <td colspan="4" class="text-right">TOTAL DE RETIROS:</td>
+                    <td class="text-right" id="total-res-retiros">$0,00</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <h5 class="font-weight-bold mt-4 mb-2">Para tener a mano <span class="small text-muted font-weight-normal">(informativo)</span></h5>
+            <div id="res-informativo"></div>
           </div>
         </div>
       </div>

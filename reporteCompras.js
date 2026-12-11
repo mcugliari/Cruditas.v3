@@ -1,10 +1,10 @@
 // =============================================================================
-// reporteCompras.js  ·  REPORTES DE COMPRAS (Chat C, script 28)
+// reporteCompras.js  ·  COMPRAS Y GASTOS (Chat C, script 28; solapa de gastos: script 72)
 // =============================================================================
 //
 // QUÉ HACE
-//   Pantalla con cuatro solapas:
-//     1) GASTO: cuánto se gastó en un período, agrupado por insumo, rubro
+//   Pantalla con cinco solapas:
+//     1) COMPRAS (antes "Gasto"; clave interna 'gasto'): cuánto se compró en un período, agrupado por insumo, rubro
 //        (categoría del insumo) o proveedor, con porcentaje y barra.
 //     2) CANTIDADES Y RITMO (script 42): por insumo, cuánto se compró, cuánto por
 //        semana / por mes, cada cuántos días se compra y cuándo fue la última vez.
@@ -12,6 +12,8 @@
 //        duración, con cantidad, gasto y variación por insumo.
 //     4) EVOLUCIÓN DE PRECIOS: historial de precios de compra de UN insumo, con
 //        un gráfico de línea, precio mínimo / máximo / último y variación.
+//     5) GASTOS POR CATEGORÍA (script 72, D50): los gastos pagados (no las compras, no los retiros),
+//        por categoría de gasto, con porcentaje y barra. Va por fecha del GASTO y sin anulados.
 //
 // DE DÓNDE SALEN LOS DATOS
 //   De funciones de la base que agrupan y ordenan en el servidor:
@@ -19,6 +21,7 @@
 //     - reporte_compras_precios(p_id_insumo, p_desde, p_hasta)      (script 28)
 //     - reporte_compras_ritmo(p_desde, p_hasta)                     (script 42)
 //     - reporte_compras_comparativo(p_desde, p_hasta)               (script 42)
+//     - gastos_por_categoria(p_desde, p_hasta)                      (script 72)
 //   Solo cuentan las compras ACTIVAS (las anuladas no suman) y el gasto se mide
 //   por FECHA DE LA COMPRA, no por fecha de pago. Esta pantalla solo LEE.
 //
@@ -43,8 +46,13 @@ const AGRUPACIONES = {
   proveedor: 'Proveedor'
 };
 
-// Solapa que se está viendo: 'gasto', 'ritmo', 'comparativo' o 'precios'.
+// Solapa que se está viendo: 'gasto' (Compras), 'ritmo', 'comparativo', 'precios' o 'gastos' (Gastos por categoría).
 let pestanaActiva = 'gasto';
+
+// Nota con el criterio de fecha que se muestra bajo los filtros. Cambia con la solapa: las compras se miden
+// por fecha de la COMPRA y los gastos por fecha del GASTO (no es lo mismo).
+const NOTA_COMPRAS = 'Las compras se cuentan por fecha de la compra (no de pago) y no incluyen las compras anuladas.';
+const NOTA_GASTOS = 'Gastos pagados en el período, por fecha del gasto. No incluye las compras a proveedores, los retiros ni los egresos anulados.';
 
 // "Número de pedido": cada vez que se pide un reporte se sube. Si una respuesta
 // vieja llega tarde (el usuario ya pidió otra cosa), se descarta comparando números.
@@ -172,7 +180,7 @@ export async function inicializarReporteCompras() {
 
 // -----------------------------------------------------------------------------
 // cambiarPestana  (interna)
-//   Cambia entre las solapas (Gasto, Ritmo, Comparativo, Precios): marca la solapa, muestra su panel y los filtros
+//   Cambia entre las solapas (Compras, Ritmo, Comparativo, Precios, Gastos por categoría): marca la solapa, muestra su panel y los filtros
 //   que le corresponden (Agrupar por / Insumo), y regenera el reporte.
 // -----------------------------------------------------------------------------
 function cambiarPestana(nombre) {
@@ -188,6 +196,9 @@ function cambiarPestana(nombre) {
   document.getElementById('rc-panel-ritmo')?.classList.toggle('d-none', nombre !== 'ritmo');
   document.getElementById('rc-panel-comparativo')?.classList.toggle('d-none', nombre !== 'comparativo');
   document.getElementById('rc-panel-precios')?.classList.toggle('d-none', nombre !== 'precios');
+  document.getElementById('rc-panel-gastos')?.classList.toggle('d-none', nombre !== 'gastos');
+  const nota = document.getElementById('rc-nota-criterio');
+  if (nota) nota.textContent = nombre === 'gastos' ? NOTA_GASTOS : NOTA_COMPRAS;
   document.getElementById('rc-grupo-agrupar')?.classList.toggle('d-none', nombre !== 'gasto');
   document.getElementById('rc-grupo-insumo')?.classList.toggle('d-none', nombre !== 'precios');
 
@@ -208,6 +219,8 @@ async function generarReporte(avisar) {
     await generarRitmo();
   } else if (pestanaActiva === 'comparativo') {
     await generarComparativo();
+  } else if (pestanaActiva === 'gastos') {
+    await generarGastosCategoria();
   } else {
     await generarPrecios(avisar);
   }
@@ -215,7 +228,7 @@ async function generarReporte(avisar) {
 
 
 // =============================================================================
-// SOLAPA: GASTO
+// SOLAPA: COMPRAS (antes "Gasto"; clave interna 'gasto')
 // =============================================================================
 async function generarGasto() {
   const cuerpo = document.getElementById('rc-gasto-body');
@@ -645,10 +658,87 @@ async function generarPrecios(avisar) {
 
 
 // =============================================================================
+// SOLAPA: GASTOS POR CATEGORÍA  (script 72, D50)
+// =============================================================================
+// Una fila por categoría de gasto (alquiler, servicios, etc.), de mayor a menor. Son los GASTOS pagados en el
+// período, por fecha del gasto: no incluye las compras a proveedores (están en las otras solapas), ni los retiros
+// (van aparte en "Resultado del Período"), ni los egresos anulados. Un gasto sin categoría sale como "Sin categoría".
+// La suma de esta tabla es el renglón "Gastos" de Resultado del Período.
+async function generarGastosCategoria() {
+  const cuerpo = document.getElementById('rc-gastos-body');
+  const pie = document.getElementById('rc-gastos-pie');
+  const resumen = document.getElementById('rc-gastos-resumen');
+  if (!cuerpo) return;
+
+  const fechas = leerFiltroFechas();
+  if (!fechas) return;
+
+  cuerpo.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Cargando...</td></tr>';
+  if (pie) pie.innerHTML = '';
+  if (resumen) resumen.innerHTML = '';
+
+  const miPedido = ++numeroPedido;
+  const { data, error } = await supabaseAdmin.rpc('gastos_por_categoria', {
+    p_desde: fechas.desde,
+    p_hasta: fechas.hasta
+  });
+  if (miPedido !== numeroPedido) return; // llegó tarde: el usuario ya pidió otra cosa
+
+  if (error) {
+    cuerpo.innerHTML = `<tr><td colspan="5" class="text-danger text-center">${esc(mensajeErrorFuncion(error, 'reporte'))}</td></tr>`;
+    return;
+  }
+
+  const filas = data || [];
+  if (filas.length === 0) {
+    cuerpo.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No hay gastos en ese período.</td></tr>';
+    return;
+  }
+
+  // Total del período = suma de las categorías (cada gasto cae en una sola). La cantidad también se puede sumar.
+  const total = filas.reduce((acc, f) => acc + Number(f.r_total || 0), 0);
+  const cantidad = filas.reduce((acc, f) => acc + Number(f.r_cantidad || 0), 0);
+
+  cuerpo.innerHTML = filas.map((f, i) => {
+    const ancho = Math.min(100, Math.max(0, Number(f.r_pct || 0)));   // la barra, acotada entre 0 y 100
+    return `
+      <tr>
+        <td class="text-muted">${i + 1}</td>
+        <td class="font-weight-bold">${esc(f.r_categoria)}</td>
+        <td class="text-center">${Number(f.r_cantidad)}</td>
+        <td class="text-right font-weight-bold">$${formatearMoneda(f.r_total)}</td>
+        <td style="min-width: 170px">
+          <div class="d-flex align-items-center">
+            <div class="progress progress-sm flex-grow-1 mr-2">
+              <div class="progress-bar bg-warning" style="width: ${ancho}%"></div>
+            </div>
+            <span class="small text-muted text-right" style="width: 60px">${formatearPorcentaje(f.r_pct)}</span>
+          </div>
+        </td>
+      </tr>`;
+  }).join('');
+
+  if (pie) {
+    pie.innerHTML = `
+      <tr class="bg-light font-weight-bold">
+        <td colspan="2" class="text-right">TOTAL DEL PERÍODO:</td>
+        <td class="text-center">${cantidad}</td>
+        <td class="text-right text-success">$${formatearMoneda(total)}</td>
+        <td></td>
+      </tr>`;
+  }
+  if (resumen) {
+    resumen.innerHTML = `${filas.length} categoría(s) · ` +
+      `del ${formatearFechaAR(fechas.desde)} al ${formatearFechaAR(fechas.hasta)}`;
+  }
+}
+
+
+// =============================================================================
 // EVENTOS (delegación sobre document: el módulo se engancha solo al importarse)
 // =============================================================================
 document.addEventListener('click', (e) => {
-  // Solapas (Gasto, Cantidades y ritmo, Comparativo, Precios).
+  // Solapas (Compras, Cantidades y ritmo, Comparativo, Precios, Gastos por categoría).
   const solapa = e.target.closest('[data-rc-tab]');
   if (solapa) {
     e.preventDefault(); // los links son href="#": evitamos que la página salte
