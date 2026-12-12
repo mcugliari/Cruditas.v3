@@ -11,6 +11,7 @@ import { confirmarCobro, elegirMedioCobro, actualizarVueltoCobro } from './cobro
 import { inicializarReporteVentas, generarResumenVentasProductos } from './reporteVentas.js';
 import { inicializarVentasPeriodo } from './reporteVentasPeriodo.js';   // Reportes > Ventas por Período (script 66)
 import { inicializarResultadoPeriodo } from './reporteResultado.js';   // Reportes > Resultado del Período (script 72)
+import { inicializarAnulaciones } from './reporteAnulaciones.js';   // Reportes > Anulaciones y Devoluciones (script 73)
 import { cargarCompras, verDetalleCompra, anularCompraAbierta, pagarCompraAbierta, pagarCompraDesdeLista, anularPagoDeCompra } from './compras.js';
 import { guardarPago } from './pagos.js';
 import { cargarEgresos, abrirModalEgreso, guardarEgreso, anularEgreso } from './egresos.js';
@@ -83,6 +84,8 @@ export async function navegarA(seccionId, elementoMenu) {
     inicializarVentasPeriodo();
   } else if (seccionId === 'resultado-periodo') {
     inicializarResultadoPeriodo();
+  } else if (seccionId === 'anulaciones-devoluciones') {
+    inicializarAnulaciones();
   } else if (seccionId === 'historial-caja') {
     inicializarHistorialCierres();
   } else if (seccionId === 'egresos') {

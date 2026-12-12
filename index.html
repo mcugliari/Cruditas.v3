@@ -173,6 +173,12 @@
               <p>Compras y Gastos</p>
             </a>
           </li>
+          <li class="nav-item">
+            <a href="#" class="nav-link" data-section="anulaciones-devoluciones" data-rol-min="ENCARGADO">
+              <i class="nav-icon fas fa-clipboard-check"></i>
+              <p>Anulaciones y Devoluciones</p>
+            </a>
+          </li>
 
           <!-- SECCIÓN CONFIGURACIÓN -->
           <li class="nav-header">CONFIGURACIÓN</li>
@@ -1653,6 +1659,55 @@
         </div>
       </div>
     </section>
+
+    <!-- SECCIÓN: ANULACIONES Y DEVOLUCIONES (reporteAnulaciones.js, script 73). -->
+    <section id="sec-anulaciones-devoluciones" class="modulo-app d-none">
+      <div class="container-fluid pt-3">
+        <div class="card card-outline card-primary">
+          <div class="card-header">
+            <h3 class="card-title font-weight-bold">
+              <i class="fas fa-clipboard-check mr-2"></i>Anulaciones y Devoluciones
+            </h3>
+          </div>
+
+          <div class="card-body p-3">
+            <div class="row align-items-end mb-2">
+              <div class="col-md-3 col-sm-6 mb-2 mb-md-0">
+                <label for="filtro-anu-desde" class="font-weight-bold mb-1">Fecha Desde:</label>
+                <input type="date" id="filtro-anu-desde" class="form-control">
+              </div>
+              <div class="col-md-3 col-sm-6 mb-2 mb-md-0">
+                <label for="filtro-anu-hasta" class="font-weight-bold mb-1">Fecha Hasta:</label>
+                <input type="date" id="filtro-anu-hasta" class="form-control">
+              </div>
+              <div class="col-md-2 col-sm-4">
+                <button type="button" class="btn btn-primary btn-block" id="btn-filtrar-anulaciones">
+                  <i class="fas fa-filter mr-1"></i> Filtrar
+                </button>
+              </div>
+            </div>
+            <div class="mb-3">
+              <button type="button" class="btn btn-outline-dark mr-1 mb-1" data-anu-rango="hoy"><i class="fas fa-calendar-day mr-1"></i> Hoy</button>
+              <button type="button" class="btn btn-outline-dark mr-1 mb-1" data-anu-rango="semana"><i class="fas fa-calendar-week mr-1"></i> Esta semana</button>
+              <button type="button" class="btn btn-outline-dark mr-1 mb-1" data-anu-rango="mes"><i class="fas fa-calendar mr-1"></i> Este mes</button>
+              <button type="button" class="btn btn-outline-dark mr-1 mb-1" data-anu-rango="mes-anterior"><i class="fas fa-calendar-minus mr-1"></i> Mes anterior</button>
+            </div>
+
+            <ul class="nav nav-tabs mb-3">
+              <li class="nav-item">
+                <a href="#" class="nav-link active" data-anu-vista="anulaciones"><i class="fas fa-ban mr-1"></i> Anulaciones</a>
+              </li>
+              <li class="nav-item">
+                <a href="#" class="nav-link" data-anu-vista="devoluciones"><i class="fas fa-undo mr-1"></i> Devoluciones</a>
+              </li>
+            </ul>
+
+            <div id="contenedor-anulaciones"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
 
     <!-- SECCIÓN 7: HISTORIAL DE CIERRES DE CAJA -->
     <!-- =======================================================================
