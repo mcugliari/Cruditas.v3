@@ -151,6 +151,79 @@ function htmlBannerEsperado(efectivoEsperado, efectivoInicial = 0) {
 //     B) no hay nada para cerrar         -> aviso
 //     C) hay movimientos                 -> detalle y formulario para cerrar
 // -----------------------------------------------------------------------------
+// ---- Días sin cerrar (usa diferencias_caja, script 74) ----
+let fechaCierre = null;                        // null = hoy; si no, el día atrasado que se está cerrando
+let contadorResumen = 0;                       // descarta cargas viejas si se cambia de día rápido
+let pendientesAnteriores = Promise.resolve([]);  // días sin cerrar anteriores al que se muestra
+
+const signoPesos = (n) => `${Number(n) < 0 ? '-' : ''}$${formatearMoneda(Math.abs(Number(n)))}`;
+
+// Días posteriores al último cierre y anteriores a «fecha», con efectivo distinto de cero, del más viejo
+// al más nuevo. Los anteriores a un cierre no se listan: ya no se pueden cerrar sin anularlo.
+// Devuelve null si la consulta falla (el aviso no debe impedir cerrar la caja).
+async function buscarDiasSinCerrar(fecha) {
+  const ayer = new Date(Date.parse(fecha + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+  const { data, error } = await supabaseAdmin.rpc('diferencias_caja', { p_desde: '2000-01-01', p_hasta: ayer });
+  if (error || !data) { console.error('No se pudieron revisar los días sin cerrar:', error); return null; }
+  const ultimo = data.cierres.reduce((max, c) => c.fecha > max ? c.fecha : max, '');
+  return data.sin_cierre
+    .filter(d => d.fecha > ultimo && d.fecha < fecha && Number(d.neto) !== 0)
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+// El recuadro se crea desde acá (arriba del resumen) para no tocar index.html.
+function cajaAvisoDias() {
+  let aviso = document.getElementById('aviso-dias-sin-cerrar');
+  if (aviso) return aviso;
+  const resumen = document.getElementById('contenedor-resumen-cierre');
+  aviso = document.createElement('div');
+  aviso.id = 'aviso-dias-sin-cerrar';
+  resumen.parentNode.insertBefore(aviso, resumen);
+  aviso.addEventListener('click', (e) => {
+    const boton = e.target.closest('[data-cierre-accion]');
+    if (!boton) return;
+    if (boton.dataset.cierreAccion === 'ver') {
+      document.getElementById('lista-dias-sin-cerrar').classList.toggle('d-none');
+      return;
+    }
+    // 'elegir' trae la fecha; 'hoy' no trae ninguna.
+    fechaCierre = boton.dataset.fecha || null;
+    const obs = document.getElementById('cierre-observaciones');
+    if (obs) obs.value = '';   // lo escrito para un día no pasa a otro
+    cargarResumenVentasDia();
+  });
+  return aviso;
+}
+
+function dibujarAvisoDias(dias, fecha, esHoy) {
+  const aviso = cajaAvisoDias();
+  let html = '';
+  if (!esHoy) {
+    html += `<div class="alert alert-info py-2">Estás cerrando el <strong>${formatearFechaAR(fecha)}</strong>, un día atrasado.
+      <button type="button" class="btn btn-accion btn-accion-ver ml-2" data-cierre-accion="hoy"><i class="fas fa-undo"></i> Volver a hoy</button></div>`;
+  }
+  if (dias === null) {
+    html += '<p class="text-muted">No se pudo revisar si hay días sin cerrar.</p>';
+  } else if (dias.length) {
+    const total = dias.reduce((s, d) => s + Number(d.neto), 0);
+    // El botón va solo en el más viejo: cerrar otro dejaría los anteriores sin poder cerrarse.
+    const fila = (d, i) => `<div class="d-flex justify-content-between align-items-center border-top py-1">
+        <span>${formatearFechaAR(d.fecha)}: <strong>${signoPesos(d.neto)}</strong></span>
+        ${i === 0 ? `<button type="button" class="btn btn-accion btn-accion-ok" data-cierre-accion="elegir" data-fecha="${d.fecha}"><i class="fas fa-lock"></i> Cerrar este día</button>` : ''}
+      </div>`;
+    const titulo = dias.length === 1
+      ? `El ${formatearFechaAR(dias[0].fecha)} quedó sin cerrar`
+      : `${dias.length} días sin cerrar, ${signoPesos(total)} en efectivo`;
+    html += `<div class="alert alert-warning py-2">
+        <div class="font-weight-bold"><i class="fas fa-exclamation-triangle mr-1"></i>${titulo}</div>
+        ${dias.length > 1 ? '<button type="button" class="btn btn-accion btn-accion-ver my-1" data-cierre-accion="ver"><i class="fas fa-list"></i> Ver los días</button>' : ''}
+        <div id="lista-dias-sin-cerrar" class="${dias.length > 1 ? 'd-none' : ''}">${dias.map(fila).join('')}</div>
+      </div>`;
+  }
+  aviso.innerHTML = html;
+}
+
+
 export async function cargarResumenVentasDia() {
   const contenedor = document.getElementById('contenedor-resumen-cierre');
   if (!contenedor) return;
@@ -162,8 +235,16 @@ export async function cargarResumenVentasDia() {
     </div>
   `;
 
-  const fechaISO = obtenerFechaActualISO();
+  const hoy = obtenerFechaActualISO();
+  const fechaISO = fechaCierre || hoy;
+  const esHoy = fechaISO === hoy;
+  const miCarga = ++contadorResumen;
   const fechaTextoAR = formatearFechaAR(fechaISO);
+  cajaAvisoDias().innerHTML = '';
+  pendientesAnteriores = Promise.resolve([]);
+  // El arqueo es solo de hoy: su solapa se oculta mientras se cierra un día atrasado.
+  document.getElementById('tab-link-arqueo')?.parentElement.classList.toggle('d-none', !esHoy);
+  if (!esHoy) $('#tab-link-cierre').tab('show');
   resumenCierreActual = null;
   esperadoArqueo = null;
 
@@ -173,18 +254,27 @@ export async function cargarResumenVentasDia() {
     // resumen.total_ventas o resumen.efectivo_esperado (ver script 07).
     const { data: resumen, error } = await supabaseAdmin.rpc('resumen_caja', { p_fecha: fechaISO });
     if (error) throw error;
+    if (miCarga !== contadorResumen) return;   // se pidió otro día mientras tanto
+
+    // Con la caja de ese día cerrada no hay nada que avisar. Sin await: no frena el resumen.
+    if (!resumen.cerrada) {
+      pendientesAnteriores = buscarDiasSinCerrar(fechaISO);
+      pendientesAnteriores.then(dias => { if (miCarga === contadorResumen) dibujarAvisoDias(dias, fechaISO, esHoy); });
+    }
 
     // Panel de arqueo: con la caja abierta se puede arquear contra el esperado; con la caja
     // cerrada solo se ve el historial. Se prepara antes de los casos A/B/C (que pueden salir temprano).
-    esperadoArqueo = resumen.cerrada ? null : (Number(resumen.efectivo_esperado) || 0);
-    prepararPanelArqueo(!!resumen.cerrada);
-    cargarArqueosDia();   // sin await: no frena el dibujo del resumen
+    if (esHoy) {
+      esperadoArqueo = resumen.cerrada ? null : (Number(resumen.efectivo_esperado) || 0);
+      prepararPanelArqueo(!!resumen.cerrada);
+      cargarArqueosDia();   // sin await: no frena el dibujo del resumen
+    }
 
     // ---- CASO A: la caja de hoy ya está cerrada ----
     if (resumen.cerrada) {
       contenedor.innerHTML = `
         <div class="alert alert-warning text-center my-2 p-3">
-          <h6 class="font-weight-bold mb-1">🔒 La caja de hoy (${fechaTextoAR}) ya se encuentra CERRADA.</h6>
+          <h6 class="font-weight-bold mb-1">🔒 La caja del ${fechaTextoAR} ya se encuentra CERRADA.</h6>
           <p class="small mb-2">
             Total rendido: <strong>$${formatearMoneda(resumen.total_general)}</strong> |
             Dif. Efectivo: <strong>$${formatearMoneda(resumen.diferencia_efectivo)}</strong>
@@ -207,10 +297,10 @@ export async function cargarResumenVentasDia() {
         && Number(resumen.cantidad_traspasos || 0) === 0) {
       contenedor.innerHTML = `
         <div class="alert alert-info text-center my-2">
-          No hay ventas cobradas, egresos ni traspasos registrados hoy (${fechaTextoAR}).<br>
+          No hay ventas cobradas, egresos ni traspasos registrados el ${fechaTextoAR}.<br>
           <small>Las ventas se cuentan el día en que se cobran (pedidos completados).</small>
         </div>
-      ` + htmlBannerEsperado(esperadoArqueo, resumen.efectivo_inicial);   // el arqueo se puede hacer igual, aun sin movimientos
+      ` + htmlBannerEsperado(resumen.efectivo_esperado, resumen.efectivo_inicial);   // el arqueo se puede hacer igual, aun sin movimientos
       alternarCamposFormulario(true);
       return;
     }
@@ -238,7 +328,7 @@ export async function cargarResumenVentasDia() {
     // .filter() se queda con los medios que tuvieron ventas (los que solo tuvieron
     // egresos no van en esta sección) y .forEach() ejecuta algo por cada uno
     // (parecido a .map(), pero sin devolver una lista nueva).
-    html += `<div class="list-group-item bg-light py-1 small font-weight-bold text-uppercase">Ventas cobradas hoy</div>`;
+    html += `<div class="list-group-item bg-light py-1 small font-weight-bold text-uppercase">Ventas cobradas ${esHoy ? 'hoy' : 'el ' + fechaTextoAR}</div>`;
     resumen.medios.filter(m => Number(m.cantidad) > 0).forEach(m => {
       html += `
         <div class="list-group-item d-flex justify-content-between align-items-center py-2">
@@ -728,12 +818,13 @@ function conectarRepartoCierre() {
 //   Recibe: idCierre -> número del cierre.
 //   La base se ocupa de liberar los egresos y de reabrir los cobros del día.
 // -----------------------------------------------------------------------------
-export async function anularCierreCaja(idCierre) {
+export async function anularCierreCaja(idCierre, fechaDelCierre) {
   // Una sola ventana: avisa qué pasa al anular y pide el motivo (obligatorio).
   // confirmarAccion (utils.js) devuelve el texto escrito, o null si se cancela.
   const motivo = await confirmarAccion({
     titulo: 'Anular cierre de caja',
-    mensaje: '¿Estás seguro de anular el cierre actual? Quedará registrado en el historial como ANULADO y podrás efectuar un nuevo cierre.',
+    mensaje: `¿Estás seguro de anular ${fechaDelCierre ? 'el cierre del ' + formatearFechaAR(fechaDelCierre) : 'el cierre actual'}? `
+      + 'Quedará en el historial como ANULADO, se anulan su ajuste de diferencia y sus pases a reservas, y podrás cerrar ese día de nuevo.',
     pedirMotivo: true,
     textoConfirmar: 'Anular cierre',
     peligro: true
@@ -747,10 +838,13 @@ export async function anularCierreCaja(idCierre) {
     return;
   }
 
-  mostrarNotificacion('Cierre anulado. Ya podés realizar el nuevo arqueo.');
+  mostrarNotificacion('Cierre anulado. Ya podés volver a cerrar ese día.');
   actualizarIndicadorCaja();   // el encabezado vuelve a "Caja abierta"
   refrescarHistorialCierres();   // el historial (si ya estaba consultado) refleja la anulación
-  await cargarResumenVentasDia();   // vuelve a calcular y mostrar el día
+  // Desde el Historial la ventana de caja está cerrada: no hace falta recalcularla (se carga al abrirla).
+  if (document.getElementById('modalCierreCaja')?.classList.contains('show')) {
+    await cargarResumenVentasDia();   // vuelve a calcular y mostrar el día
+  }
 }
 
 
@@ -996,6 +1090,7 @@ async function anularArqueo(idArqueo) {
 export function inicializarCierreCaja() {
   // Cada vez que la ventana empieza a abrirse, se recalcula el resumen del día.
   $('#modalCierreCaja').on('show.bs.modal', function () {
+    fechaCierre = null;   // la ventana siempre abre en el día de hoy
     // El formulario del arqueo arranca limpio (el panel queda cerrado, como en el HTML).
     const inputArq = document.getElementById('input-arqueo-efectivo');
     const obsArq = document.getElementById('arqueo-observaciones');
@@ -1073,6 +1168,18 @@ export function inicializarCierreCaja() {
       }
     }
 
+    // Se cierra el día que está en pantalla (el del resumen), no «hoy».
+    const fechaACerrar = resumenCierreActual.fecha;
+    mensajeConfirmar = `Día que se cierra: ${formatearFechaAR(fechaACerrar)}\n\n${mensajeConfirmar}`;
+    // Aviso, sin bloquear: cerrar ahora deja afuera para siempre los días anteriores pendientes.
+    const pendientes = await pendientesAnteriores;
+    if (resumenCierreActual?.fecha !== fechaACerrar) return;   // cambiaron de día mientras tanto
+    if (pendientes?.length) {
+      const total = pendientes.reduce((s, x) => s + Number(x.neto), 0);
+      mensajeConfirmar += `\n\nATENCIÓN: hay ${pendientes.length} día(s) anteriores sin cerrar (${signoPesos(total)} en efectivo). `
+        + 'Si cerrás igual, no van a entrar en el esperado y no vas a poder cerrarlos sin anular este cierre.';
+    }
+
     // Ventana propia de confirmación (se abre encima de la ventana de cierre).
     const ok = await confirmarAccion({
       titulo: 'Cerrar caja',
@@ -1093,7 +1200,7 @@ export function inicializarCierreCaja() {
       // no se guarda nada. Los nombres p_... son los parámetros de la función (script 07).
       // Los datos de "queda" y reparto solo se envían si se usaron (son opcionales en la base).
       const parametros = {
-        p_fecha: obtenerFechaActualISO(),
+        p_fecha: fechaACerrar,
         p_efectivo_real: efectivoReal,
         p_observaciones: obs
       };
@@ -1118,7 +1225,14 @@ export function inicializarCierreCaja() {
       mostrarNotificacion(`¡Cierre de caja guardado con éxito! (${textoDif}).${textoReparto}`);
       actualizarIndicadorCaja();   // el encabezado pasa a "Caja cerrada"
       refrescarHistorialCierres();   // el historial (si ya estaba consultado) muestra el cierre nuevo
-      $('#modalCierreCaja').modal('hide');
+      // Tras un día atrasado la ventana queda abierta en hoy, con la lista de pendientes actualizada.
+      if (fechaACerrar === obtenerFechaActualISO()) {
+        $('#modalCierreCaja').modal('hide');
+      } else {
+        fechaCierre = null;
+        document.getElementById('cierre-observaciones').value = '';
+        cargarResumenVentasDia();
+      }
 
     } catch (err) {
       console.error('Error al guardar el cierre de caja:', err);
@@ -1162,6 +1276,17 @@ export async function inicializarHistorialCierres() {
 //   Solo si el historial ya se consultó (tiene las dos fechas puestas); si todavía no se
 //   abrió, no hace falta: se carga solo al entrar a la sección. Sin "await": no frena nada.
 // -----------------------------------------------------------------------------
+// Se engancha una sola vez: las filas se vuelven a dibujar en cada consulta.
+let anulacionEnlazada = false;
+function escucharAnulacionHistorial(contenedor) {
+  if (anulacionEnlazada) return;
+  anulacionEnlazada = true;
+  contenedor.addEventListener('click', (e) => {
+    const boton = e.target.closest('[data-anular-cierre]');
+    if (boton) anularCierreCaja(Number(boton.dataset.anularCierre), boton.dataset.fecha);
+  });
+}
+
 function refrescarHistorialCierres() {
   const desde = document.getElementById('filtro-cierre-desde')?.value;
   const hasta = document.getElementById('filtro-cierre-hasta')?.value;
@@ -1212,6 +1337,16 @@ export async function cargarTablaHistorialCierres() {
 
     cierresCache = cierres || [];
     arqueosPorFecha = null;
+    escucharAnulacionHistorial(contenedor);
+
+    // Solo se puede anular el cierre vigente más reciente de TODOS (no solo del rango filtrado):
+    // la base rechaza los demás (cierre_posterior_existe). Es una acción solo del Dueño.
+    let idAnulable = null;
+    if (puedeAlMenos('DUENO')) {
+      const { data: ultimo } = await supabaseAdmin.from('TB_TCIERRE_CAJA')
+        .select('id').eq('estado', 'CERRADO').order('fecha', { ascending: false }).limit(1);
+      idAnulable = ultimo?.[0]?.id ?? null;
+    }
 
     if (cierresCache.length === 0) {
       contenedor.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">No se encontraron cierres entre ${esc(formatearFechaAR(desde))} y ${esc(formatearFechaAR(hasta))}.</td></tr>`;
@@ -1237,6 +1372,10 @@ export async function cargarTablaHistorialCierres() {
             <button class="btn btn-accion btn-accion-ver" data-action="ver-detalle-cierre" data-id="${c.id}">
               <i class="fas fa-eye"></i> Ver detalle
             </button>
+            ${Number(c.id) === Number(idAnulable) ? `
+            <button type="button" class="btn btn-accion btn-accion-peligro ml-3" data-anular-cierre="${c.id}" data-fecha="${c.fecha}">
+              <i class="fas fa-ban"></i> Anular cierre
+            </button>` : ''}
           </td>
         </tr>`;
     }).join('');
