@@ -61,8 +61,13 @@ let cuentasCache = [];
 // Cuenta cuyos movimientos se están mirando en la ventana (para refrescar la lista al anular).
 let cuentaMovimientosId = null;
 
-// Cuántos movimientos se traen como máximo (los más recientes primero).
+// Cuántos movimientos se traen como máximo (los más recientes primero). Es una protección:
+// por defecto la ventana abre en "Este mes" y casi nunca llega a este tope; con "Todo" o un
+// rango largo, la nota avisa cuántos hay en total para que se acoten las fechas.
 const LIMITE_MOVIMIENTOS = 300;
+
+// Evita registrar dos veces los eventos del filtro de fechas (se enganchan al abrir la ventana por primera vez).
+let filtrosMovimientosListos = false;
 
 // Cómo se ve cada tipo de cuenta: texto, color de la insignia (badge) e ícono.
 // Es un "diccionario": se busca por el código, por ejemplo TIPOS['BANCO'].texto.
@@ -647,14 +652,58 @@ export async function guardarAjuste(event) {
 // =============================================================================
 
 // -----------------------------------------------------------------------------
+// rangoDelMes  (interna)
+//   Devuelve { desde, hasta } (texto AAAA-MM-DD) del mes actual (mesesAtras = 0) o de un mes
+//   anterior (mesesAtras = 1). El mes actual llega hasta hoy; los anteriores, hasta su último día.
+//   Se arma con texto y no con Date local para que la zona horaria del equipo no corra el día.
+// -----------------------------------------------------------------------------
+function rangoDelMes(mesesAtras) {
+  const hoy = obtenerFechaActualISO();                 // 'AAAA-MM-DD' en hora Argentina
+  let [anio, mes] = hoy.split('-').map(Number);
+  mes -= mesesAtras;
+  while (mes < 1) { mes += 12; anio -= 1; }
+  const dos = n => String(n).padStart(2, '0');
+  const desde = `${anio}-${dos(mes)}-01`;
+  if (mesesAtras === 0) return { desde, hasta: hoy };
+  // Día 0 del mes siguiente = último día de este mes.
+  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  return { desde, hasta: `${anio}-${dos(mes)}-${dos(ultimo)}` };
+}
+
+// Pone las fechas del filtro. Recibe { desde, hasta }; con textos vacíos queda "Todo".
+function fijarFiltroMovimientos({ desde, hasta }) {
+  document.getElementById('mov-cuenta-desde').value = desde;
+  document.getElementById('mov-cuenta-hasta').value = hasta;
+}
+
+
+// -----------------------------------------------------------------------------
 // abrirMovimientosCuenta
-//   Abre la ventana con todo lo que movió el saldo de una cuenta. Recibe: id -> número de la cuenta.
+//   Abre la ventana con los movimientos de una cuenta, por defecto los del mes actual.
+//   Recibe: id -> número de la cuenta.
 // -----------------------------------------------------------------------------
 export async function abrirMovimientosCuenta(id) {
   const cuenta = cuentasCache.find(c => c.id === id);
   if (!cuenta) return;
 
+  // Los controles del filtro se enganchan una sola vez (no hace falta tocar main.js).
+  if (!filtrosMovimientosListos) {
+    filtrosMovimientosListos = true;
+    ['mov-cuenta-desde', 'mov-cuenta-hasta'].forEach(idCampo =>
+      document.getElementById(idCampo).addEventListener('change', cargarMovimientosCuenta));
+    document.getElementById('mov-cuenta-rangos').addEventListener('click', (e) => {
+      const boton = e.target.closest('[data-mov-rango]');
+      if (!boton) return;
+      const tipo = boton.dataset.movRango;
+      if (tipo === 'mes') fijarFiltroMovimientos(rangoDelMes(0));
+      else if (tipo === 'mes-anterior') fijarFiltroMovimientos(rangoDelMes(1));
+      else fijarFiltroMovimientos({ desde: '', hasta: '' });   // 'todo'
+      cargarMovimientosCuenta();
+    });
+  }
+
   cuentaMovimientosId = id;
+  fijarFiltroMovimientos(rangoDelMes(0));   // cada vez que se abre, arranca en "Este mes"
   document.getElementById('mov-cuenta-body').innerHTML =
     '<tr><td colspan="5" class="text-center py-3">Cargando movimientos...</td></tr>';
   $('#modal-movimientos-cuenta').modal('show');
@@ -677,14 +726,35 @@ async function cargarMovimientosCuenta() {
     `Saldo inicial ${dinero(cuenta.saldo_inicial)} al ${formatearFechaAR(cuenta.fecha_saldo_inicial)} · ` +
     `Saldo actual ${dinero(cuenta.saldo_actual)}`;
 
+  // Rango elegido (puede estar vacío = sin límite de fechas).
+  const desde = document.getElementById('mov-cuenta-desde').value;
+  const hasta = document.getElementById('mov-cuenta-hasta').value;
+  const nota = document.getElementById('mov-cuenta-nota');
+
+  if (desde && hasta && desde > hasta) {
+    nota.textContent = '';
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-3">La fecha "Desde" no puede ser posterior a "Hasta".</td></tr>';
+    return;
+  }
+
   // Los más nuevos primero. El segundo orden desempata los del mismo día.
-  const { data, error } = await supabaseAdmin
+  // count: 'exact' le pide a Supabase el total que cumple el filtro (aunque se traigan solo
+  // LIMITE_MOVIMIENTOS filas), para poder avisar "mostrando X de Y".
+  let consulta = supabaseAdmin
     .from('VW_MOVIMIENTOS_CUENTA')
-    .select('*')
-    .eq('id_cuenta', cuentaMovimientosId)
+    .select('*', { count: 'exact' })
+    .eq('id_cuenta', cuentaMovimientosId);
+  if (desde) consulta = consulta.gte('fecha', desde);
+  if (hasta) consulta = consulta.lte('fecha', hasta);
+
+  const { data, error, count } = await consulta
     .order('fecha', { ascending: false })
     .order('id_origen', { ascending: false })
     .limit(LIMITE_MOVIMIENTOS);
+
+  // Si el usuario cambió el filtro mientras esperaba, esta respuesta ya quedó vieja.
+  if (document.getElementById('mov-cuenta-desde').value !== desde ||
+      document.getElementById('mov-cuenta-hasta').value !== hasta) return;
 
   if (error) {
     tbody.innerHTML = `<tr><td colspan="5" class="text-danger text-center">${esc(mensajeErrorFuncion(error, 'movimiento'))}</td></tr>`;
@@ -692,11 +762,15 @@ async function cargarMovimientosCuenta() {
   }
 
   const lista = data || [];
-  document.getElementById('mov-cuenta-nota').textContent =
-    lista.length >= LIMITE_MOVIMIENTOS ? `Se muestran los últimos ${LIMITE_MOVIMIENTOS} movimientos.` : '';
+  const total = count ?? lista.length;
+  nota.textContent = total > lista.length
+    ? `Mostrando los ${lista.length} más recientes de ${total} movimientos. Acotá las fechas para ver el resto.`
+    : (total > 0 ? `${total} movimiento${total === 1 ? '' : 's'} en el período.` : '');
 
   if (lista.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Esta cuenta no tiene movimientos desde la fecha de su saldo inicial.</td></tr>';
+    tbody.innerHTML = (desde || hasta)
+      ? '<tr><td colspan="5" class="text-center text-muted py-3">No hay movimientos en ese período.</td></tr>'
+      : '<tr><td colspan="5" class="text-center text-muted py-3">Esta cuenta no tiene movimientos desde la fecha de su saldo inicial.</td></tr>';
     return;
   }
 

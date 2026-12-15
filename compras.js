@@ -238,7 +238,32 @@ export function pagarCompraDesdeLista(idCompra) {
 //   Abre la ventana con las líneas y los pagos de una compra.
 //   Recibe: idCompra -> número de la compra.
 // -----------------------------------------------------------------------------
+// Abrir el detalle desde otra pantalla (Deuda a Proveedores): al cerrarlo se vuelve a ella.
+let alVolver = null;          // qué hacer al cerrar el detalle (null = nada, caso Compras)
+let abriendoPago = false;     // el detalle también se oculta para mostrar la ventana de pago
+let cierreEscuchado = false;
+
+export async function verDetalleCompraDesde(idCompra, volver) {
+  if (!cierreEscuchado) {
+    cierreEscuchado = true;
+    $('#modal-detalle-compra').on('hidden.bs.modal', () => {
+      if (abriendoPago || !alVolver) return;
+      const volverA = alVolver;
+      alVolver = null;
+      volverA();
+    });
+  }
+  alVolver = volver;
+  // Si el detalle no se pudo cargar, se vuelve enseguida para no dejar al usuario sin la lista.
+  if (!await verDetalleCompra(idCompra)) {
+    alVolver = null;
+    volver();
+  }
+}
+
+
 export async function verDetalleCompra(idCompra) {
+  abriendoPago = false;
   // Cuatro consultas en paralelo (Promise.all, ver insumos.js):
   //  1) el encabezado, leído de la vista. Se lee SIEMPRE de la base (no de la
   //     lista en memoria) para que, después de registrar un pago, el detalle
@@ -270,7 +295,7 @@ export async function verDetalleCompra(idCompra) {
   const errorCarga = resCab.error || resLineas.error || resPagos.error || resExtra.error;
   if (errorCarga) {
     mostrarNotificacion(mensajeErrorBD(errorCarga), 'danger');
-    return;
+    return false;
   }
 
   const cabecera = resCab.data;
@@ -324,8 +349,8 @@ export async function verDetalleCompra(idCompra) {
             ? `<span class="badge badge-secondary" title="${esc(p.motivo_anulacion)}">Anulado</span>`
             : '<span class="badge badge-success">Activo</span>'}</td>
           <td class="text-center">${p.estado === 'ACTIVO'
-            ? `<button class="btn btn-sm btn-outline-danger" title="Anular pago"
-                       data-action="anular-pago" data-id="${p.id}"><i class="fas fa-ban"></i></button>`
+            ? `<button class="btn btn-accion btn-accion-peligro text-nowrap" title="Anular pago"
+                       data-action="anular-pago" data-id="${p.id}"><i class="fas fa-ban"></i> Anular</button>`
             : ''}</td>
         </tr>`).join('');
 
@@ -341,6 +366,7 @@ export async function verDetalleCompra(idCompra) {
   document.getElementById('btn-pagar-compra').classList.toggle('d-none', !puedePagar);
 
   $('#modal-detalle-compra').modal('show');
+  return true;
 }
 
 
@@ -393,6 +419,8 @@ export async function anularCompraAbierta() {
 export function pagarCompraAbierta() {
   const compra = compraDetalleCabecera;
   if (!compra) return;
+
+  abriendoPago = true;   // que ocultar el detalle no se tome como «cerrar»
 
   abrirModalPago({
     modo: 'compra',

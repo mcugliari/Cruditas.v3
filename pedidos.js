@@ -1194,13 +1194,16 @@ export async function verDetallePedido(idPedido) {
     } catch (e) {
       sd = { pagado: 0, saldo: redondear(pedido.importe_total), medios: '', cuentas: '' };
     }
+    // Las líneas de resumen de pago van a ~15 px (0.95rem): el <small> de Bootstrap las dejaba en ~12 px.
+    // La de "falta" usa un ámbar oscuro (#8a5a00, el mismo de .text-warning-dark): el text-warning
+    // de Bootstrap es un amarillo casi ilegible sobre fondo blanco.
     let resumenPago = '';
     if (pedido.estado === 'ANULADO' && sd.aDevolver > 0) {
-      resumenPago = `<small class="d-block text-danger font-weight-bold">Anulado con ${esc(pesos(sd.aDevolver))} para devolver o traspasar</small>`;
+      resumenPago = `<small class="d-block text-danger font-weight-bold" style="font-size: 0.95rem;">Anulado con ${esc(pesos(sd.aDevolver))} para devolver o traspasar</small>`;
     } else if (pedido.estado !== 'ANULADO') {
-      if (sd.aDevolver > 0) resumenPago = `<small class="d-block text-danger font-weight-bold">Pagado ${esc(pesos(sd.pagado))} · hay que devolver ${esc(pesos(sd.aDevolver))}</small>`;
-      else if (sd.saldo > 0 && sd.pagado > 0) resumenPago = `<small class="d-block text-warning font-weight-bold">Pagado ${esc(pesos(sd.pagado))} · falta ${esc(pesos(sd.saldo))}</small>`;
-      else if (sd.saldo === 0 && sd.pagado > 0) resumenPago = '<small class="d-block text-success font-weight-bold">Pagado ✓</small>';
+      if (sd.aDevolver > 0) resumenPago = `<small class="d-block text-danger font-weight-bold" style="font-size: 0.95rem;">Pagado ${esc(pesos(sd.pagado))} · hay que devolver ${esc(pesos(sd.aDevolver))}</small>`;
+      else if (sd.saldo > 0 && sd.pagado > 0) resumenPago = `<small class="d-block font-weight-bold" style="font-size: 0.95rem; color: #8a5a00;">Pagado ${esc(pesos(sd.pagado))} · falta ${esc(pesos(sd.saldo))}</small>`;
+      else if (sd.saldo === 0 && sd.pagado > 0) resumenPago = '<small class="d-block text-success font-weight-bold" style="font-size: 0.95rem;">Pagado ✓</small>';
     }
     document.getElementById('detalle-medio-pago').innerHTML =
       (sd.medios

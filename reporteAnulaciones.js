@@ -123,20 +123,41 @@ function tarjeta(titulo, valor, icono, color, actual, anterior, formato) {
 
 // Tabla genérica. columnas = [{ t: título, d: true si va a la derecha, v: fila => html }]
 // Las funciones v() escapan con esc() todo texto que viene de la base.
-function tabla(titulo, columnas, filas, vacio) {
+// anchos (opcional) = un ancho en px por columna, o null para "lo que sobre". Se usa en los
+// resúmenes (Por motivo, Por usuario, Por medio y cuenta): son tablas separadas y, con ancho
+// automático, cada una repartía las columnas según su contenido y las líneas divisorias de
+// Cantidad / Importe quedaban desfasadas entre una y otra. Con anchos fijos coinciden.
+function tabla(titulo, columnas, filas, vacio, anchos = null) {
   const cls = (c) => c.d ? ' class="text-right"' : '';
+  let estiloTabla = '';
+  let colgroup = '';
+  if (anchos) {
+    // Ancho mínimo = columnas fijas + 220 px por cada columna flexible; por debajo de eso,
+    // el contenedor (.table-responsive) desliza de costado en vez de aplastar las columnas.
+    const minimo = anchos.reduce((suma, w) => suma + (w || 220), 0);
+    // overflow-wrap: un email o nombre muy largo baja de línea sin empujar a las otras columnas.
+    estiloTabla = ` style="table-layout:fixed;min-width:${minimo}px;overflow-wrap:anywhere"`;
+    colgroup = `<colgroup>${anchos.map(w => w ? `<col style="width:${w}px">` : '<col>').join('')}</colgroup>`;
+  }
   const cuerpo = filas.length
     ? filas.map(f => `<tr>${columnas.map(c => `<td${cls(c)}>${c.v(f)}</td>`).join('')}</tr>`).join('')
     : `<tr><td colspan="${columnas.length}" class="text-center text-muted py-3">${vacio}</td></tr>`;
   return `
     <h5 class="font-weight-bold mt-4 mb-2">${titulo}</h5>
     <div class="table-responsive">
-      <table class="table table-bordered table-hover mb-0">
+      <table class="table table-bordered table-hover mb-0"${estiloTabla}>
+        ${colgroup}
         <thead class="thead-dark"><tr>${columnas.map(c => `<th${cls(c)}>${c.t}</th>`).join('')}</tr></thead>
         <tbody>${cuerpo}</tbody>
       </table>
     </div>`;
 }
+
+// Anchos de los resúmenes (px, en el orden de las columnas; null = ocupa lo que sobra).
+// Las columnas numéricas miden lo mismo en todos los resúmenes para que las líneas coincidan.
+const ANCHOS_CANT_IMPORTE = [null, 130, 190];
+const ANCHOS_CANT_IMPORTE_PAGO = [null, 130, 190, 130];
+const ANCHOS_MEDIO_CUENTA = [null, null, 130, 190];
 
 const colCantidad = { t: 'Cantidad', d: true, v: f => entero(f.cantidad) };
 const colImporte = { t: 'Importe', d: true, v: f => pesos(f.importe) };
@@ -172,8 +193,8 @@ function htmlAnulaciones(d, ant) {
     </div>
     <p class="text-muted mb-0">El importe anulado no es plata perdida: incluye errores de carga y cambios que se volvieron a cargar.
       Cuenta el día en que se anuló. «Qué pasó con el pago» muestra la situación de hoy.</p>
-    ${tabla('Por motivo', [{ t: 'Motivo', v: f => esc(motivo(f.motivo)) }, colCantidad, colImporte, conPago], d.por_motivo, 'No hubo anulaciones en el período.')}
-    ${tabla('Por quién anuló', [{ t: 'Usuario', v: f => esc(f.email) }, colCantidad, colImporte, conPago], d.por_usuario, 'No hubo anulaciones en el período.')}
+    ${tabla('Por motivo', [{ t: 'Motivo', v: f => esc(motivo(f.motivo)) }, colCantidad, colImporte, conPago], d.por_motivo, 'No hubo anulaciones en el período.', ANCHOS_CANT_IMPORTE_PAGO)}
+    ${tabla('Por quién anuló', [{ t: 'Usuario', v: f => esc(f.email) }, colCantidad, colImporte, conPago], d.por_usuario, 'No hubo anulaciones en el período.', ANCHOS_CANT_IMPORTE_PAGO)}
     ${tabla('Detalle', [
       colPedido,
       { t: 'Anulado el', v: f => fechaHora(f.fecha_hora) },
@@ -197,9 +218,9 @@ function htmlDevoluciones(d, ant) {
       ${tarjeta('Falta devolver (hoy)', pesos(p.importe), 'fa-exclamation-circle', 'bg-warning')}
     </div>
     <p class="text-muted mb-0">Cuenta el día en que se devolvió la plata. El total coincide con las devoluciones de Ventas por Período.</p>
-    ${tabla('Por motivo', [{ t: 'Motivo', v: f => esc(motivo(f.motivo)) }, colCantidad, colImporte], d.por_motivo, 'No hubo devoluciones en el período.')}
-    ${tabla('Por quién devolvió', [{ t: 'Usuario', v: f => esc(f.email) }, colCantidad, colImporte], d.por_usuario, 'No hubo devoluciones en el período.')}
-    ${tabla('Por medio y cuenta', [{ t: 'Medio', v: f => esc(f.medio || '-') }, { t: 'Cuenta', v: f => esc(f.cuenta) }, colCantidad, colImporte], d.por_medio, 'No hubo devoluciones en el período.')}
+    ${tabla('Por motivo', [{ t: 'Motivo', v: f => esc(motivo(f.motivo)) }, colCantidad, colImporte], d.por_motivo, 'No hubo devoluciones en el período.', ANCHOS_CANT_IMPORTE)}
+    ${tabla('Por quién devolvió', [{ t: 'Usuario', v: f => esc(f.email) }, colCantidad, colImporte], d.por_usuario, 'No hubo devoluciones en el período.', ANCHOS_CANT_IMPORTE)}
+    ${tabla('Por medio y cuenta', [{ t: 'Medio', v: f => esc(f.medio || '-') }, { t: 'Cuenta', v: f => esc(f.cuenta) }, colCantidad, colImporte], d.por_medio, 'No hubo devoluciones en el período.', ANCHOS_MEDIO_CUENTA)}
     ${tabla('Detalle', [
       colPedido,
       { t: 'Devuelto el', v: f => fechaHora(f.fecha_hora) },

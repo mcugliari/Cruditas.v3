@@ -27,6 +27,7 @@ import {
   mostrarNotificacion, esc, mensajeErrorBD, formatearMoneda, formatearFechaAR
 } from './utils.js';
 import { abrirModalPago } from './pagos.js';
+import { verDetalleCompraDesde } from './compras.js';
 
 
 // Copia de lo que muestra la pantalla principal (una fila por proveedor).
@@ -169,7 +170,11 @@ export async function verDeudaProveedor(idProveedor) {
           ${c.vencida ? '<span class="badge badge-danger">Vencida</span>' : ''}</td>
       <td class="text-right">$${formatearMoneda(c.total)}</td>
       <td class="text-right font-weight-bold text-danger">$${formatearMoneda(c.saldo)}</td>
-      <td class="text-center">
+      <td class="text-center text-nowrap">
+        <button class="btn btn-accion btn-accion-ver mr-1" title="Ver insumos y pagos"
+                data-action="ver-compra-deuda" data-id="${c.id_compra}">
+          <i class="fas fa-eye"></i> Ver detalle
+        </button>
         <button class="btn btn-accion btn-accion-pagar" title="Pagar esta compra"
                 data-action="pagar-compra-deuda" data-id="${c.id_compra}">
           <i class="fas fa-dollar-sign"></i> Pagar
@@ -218,6 +223,27 @@ export function pagarCompraDeLaDeuda(idCompra) {
     modalAnterior: '#modal-deuda-proveedor',
     alCerrar: alCerrarPagoDesdeProveedor
   });
+}
+
+
+// -----------------------------------------------------------------------------
+// verCompraDeLaDeuda
+//   Muestra el detalle de UNA compra (la misma ventana de la pantalla Compras).
+//   Se oculta la lista del proveedor y se vuelve a ella al cerrar el detalle,
+//   siempre con datos nuevos: ahí se pudo pagar o anular.
+// -----------------------------------------------------------------------------
+export function verCompraDeLaDeuda(idCompra) {
+  if (!proveedorAbierto) return;
+  const idProveedor = proveedorAbierto.id;
+  const volver = async () => {
+    await cargarDeuda();
+    await verDeudaProveedor(idProveedor);   // si ya no hay deuda, solo avisa
+  };
+  // .one() = escuchar una sola vez. Se espera a que la lista termine de cerrarse
+  // porque Bootstrap no maneja bien dos ventanas abriéndose y cerrándose a la vez.
+  $('#modal-deuda-proveedor')
+    .one('hidden.bs.modal', () => verDetalleCompraDesde(idCompra, volver))
+    .modal('hide');
 }
 
 

@@ -16,7 +16,7 @@ import { inicializarDiferenciasCaja } from './reporteDiferencias.js';   // Repor
 import { cargarCompras, verDetalleCompra, anularCompraAbierta, pagarCompraAbierta, pagarCompraDesdeLista, anularPagoDeCompra } from './compras.js';
 import { guardarPago } from './pagos.js';
 import { cargarEgresos, abrirModalEgreso, guardarEgreso, anularEgreso } from './egresos.js';
-import { cargarDeuda, renderizarDeuda, verDeudaProveedor, pagarCompraDeLaDeuda, pagarDeudaProveedorAbierto, pagarDeudaProveedor } from './deuda.js';
+import { cargarDeuda, renderizarDeuda, verDeudaProveedor, pagarCompraDeLaDeuda, pagarDeudaProveedorAbierto, pagarDeudaProveedor, verCompraDeLaDeuda } from './deuda.js';
 import { abrirModalNuevaCompra, guardarCompra, agregarLinea, quitarLinea, alCambiarLinea, alCambiarPagarAhora } from './compraForm.js';
 import { cargarProveedores, abrirModalNuevoProveedor, abrirModalEditarProveedor, guardarProveedor, cambiarEstadoProveedor } from './proveedores.js';
 import { cargarUsuarios, cambiarRolUsuario } from './usuarios.js';   // pantalla Usuarios (solo Dueño)
@@ -395,9 +395,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Ventana con las compras pendientes de un proveedor
   document.getElementById('tabla-deuda-compras-body')?.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-action="pagar-compra-deuda"]');
+    const btn = e.target.closest('[data-action="pagar-compra-deuda"], [data-action="ver-compra-deuda"]');
     if (!btn) return;
-    pagarCompraDeLaDeuda(Number(btn.dataset.id));
+    if (btn.dataset.action === 'ver-compra-deuda') verCompraDeLaDeuda(Number(btn.dataset.id));
+    else pagarCompraDeLaDeuda(Number(btn.dataset.id));
   });
   document.getElementById('btn-pagar-deuda-proveedor')?.addEventListener('click', pagarDeudaProveedorAbierto);
 

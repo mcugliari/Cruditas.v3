@@ -90,7 +90,16 @@ export async function cargarSelectsPOS() {
 
   const selectCli = document.getElementById('select-cliente-pedido');
   if (selectCli && clientes) {
-    selectCli.innerHTML = clientes.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('');
+    // Consumidor Final (id 1, ver 03-REGLAS) va primero y queda elegido por defecto; el resto sigue
+    // en el orden alfabético que viene de la base. Antes no se marcaba ninguno y el navegador dejaba
+    // elegido el primero alfabético. Es una copia ordenada: no se toca la lista original.
+    const clientesOrdenados = [
+      ...clientes.filter(c => Number(c.id) === 1),
+      ...clientes.filter(c => Number(c.id) !== 1)
+    ];
+    selectCli.innerHTML = clientesOrdenados.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('');
+    // Si por algún motivo no existe el cliente 1, queda elegida la primera opción (como antes).
+    if (selectCli.querySelector('option[value="1"]')) selectCli.value = '1';
     
     // Convertimos el select normal en un buscador usando Select2
     $('#select-cliente-pedido').select2({
