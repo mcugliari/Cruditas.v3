@@ -29,11 +29,11 @@
   <div id="detalle"></div>
 
   <script type="module">
-    import { buscarPrecio, calcularSubtotalItem, resumirPedido, listaTienePrecios } from '../precios.js';
+    import { buscarPrecio, calcularSubtotalItem, resumirPedido, listaTienePrecios, grupoDeVentas } from '../precios.js';
     import { formatearPesos } from '../utils.js';
     import { ejecutarTodo } from './casos-precios.js';
 
-    const resultados = ejecutarTodo({ buscarPrecio, calcularSubtotalItem, resumirPedido, formatearPesos, listaTienePrecios });
+    const resultados = ejecutarTodo({ buscarPrecio, calcularSubtotalItem, resumirPedido, formatearPesos, listaTienePrecios, grupoDeVentas });
     const grupos = [...new Set(resultados.map(r => r.grupo))];
     const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

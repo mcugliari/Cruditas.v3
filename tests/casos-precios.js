@@ -16,7 +16,7 @@
 
 // --- Catálogo de ejemplo (mismos precios que los casos de referencia del proyecto) ---
 // Lista 1 (minorista): empanada $1.500 / docena $17.000, con la bondiola con precio propio ($1.600 / $18.000);
-//                      pizza $9.500 sin precio de docena.
+//                      pizza $9.500 sin precio de docena; pizza con docena (otro grupo) $3.000 / docena $33.500.
 // Lista 2 (mayorista): empanada $1.400 / docena $16.000.
 export const PRECIOS = [
   { id_lista_precio: 1, id_categoria: 1, id_producto: null, precio_unidad: 1500, precio_docena: 17000 },
@@ -26,16 +26,19 @@ export const PRECIOS = [
   { id_lista_precio: 1, id_categoria: 3, id_producto: null, precio_unidad: 1000, precio_docena: 0 },       // sin precio de docena
   { id_lista_precio: 1, id_categoria: 4, id_producto: null, precio_unidad: 1550, precio_docena: 17000 },   // da fracciones
   { id_lista_precio: 1, id_categoria: 5, id_producto: null, precio_unidad: 1000, precio_docena: 13000 },   // docena MÁS cara que 12 sueltas
+  { id_lista_precio: 1, id_categoria: 6, id_producto: null, precio_unidad: 3000, precio_docena: 33500 },   // otro grupo con docena (descuento $2.500)
   { id_lista_precio: 2, id_categoria: 1, id_producto: null, precio_unidad: 1400, precio_docena: 16000 }
 ];
 
-// Productos de ejemplo: [id, categoría, ¿permite docena?]
-const CARNE      = { id: 1,  cat: 1, docena: true  };
-const BONDIOLA   = { id: 20, cat: 1, docena: true  };
-const PIZZA      = { id: 30, cat: 2, docena: false };
-const CANASTITA  = { id: 40, cat: 3, docena: true  };   // permite docena pero sin precio de docena
-const ESPECIAL   = { id: 50, cat: 4, docena: true  };
-const CARA       = { id: 60, cat: 5, docena: true  };
+// Productos de ejemplo: id, categoría, ¿permite docena? y grupo de ventas (script 75: la docena se arma por grupo).
+// Todo lo "empanada" es del grupo EMPANADAS (como en el negocio: las canastitas suman con las empanadas).
+const CARNE      = { id: 1,  cat: 1, docena: true,  grupo: 'EMPANADAS' };
+const BONDIOLA   = { id: 20, cat: 1, docena: true,  grupo: 'EMPANADAS' };
+const PIZZA      = { id: 30, cat: 2, docena: false, grupo: 'PIZZAS' };
+const CANASTITA  = { id: 40, cat: 3, docena: true,  grupo: 'EMPANADAS' };   // permite docena pero sin precio de docena
+const ESPECIAL   = { id: 50, cat: 4, docena: true,  grupo: 'EMPANADAS' };
+const CARA       = { id: 60, cat: 5, docena: true,  grupo: 'EMPANADAS' };
+const PIZZA_DOC  = { id: 80, cat: 6, docena: true,  grupo: 'PIZZAS' };       // otro grupo que SÍ vende por docena
 
 // Pedidos: cada ítem es [producto, cantidad]. "lista" = id de la lista de precios.
 export const CASOS_RESUMEN = [
@@ -55,7 +58,25 @@ export const CASOS_RESUMEN = [
   { nombre: '13 unidades a $1.550 (docena $17.000): descuento exacto $1.600', items: [[ESPECIAL, 13]], lista: 1, esperado: { unidades: 13, subtotal: 20150, docenas: 1, descuento: 1600, total: 18550 } },
   { nombre: 'docena más cara que 12 sueltas: el descuento nunca es negativo', items: [[CARA, 12]],  lista: 1, esperado: { unidades: 12, subtotal: 12000, docenas: 1, descuento: 0, total: 12000 } },
   { nombre: 'pedido vacío',                             items: [],                               lista: 1, esperado: { unidades: 0, subtotal: 0, docenas: 0, descuento: 0, total: 0 } },
-  { nombre: 'una línea con cantidad 0',                 items: [[CARNE, 0]],                     lista: 1, esperado: { unidades: 0, subtotal: 0, docenas: 0, descuento: 0, total: 0 } }
+  { nombre: 'una línea con cantidad 0',                 items: [[CARNE, 0]],                     lista: 1, esperado: { unidades: 0, subtotal: 0, docenas: 0, descuento: 0, total: 0 } },
+  // ---- script 75: la docena se arma DENTRO de cada grupo (los números coinciden con la prueba 75b de la base) ----
+  // "grupos" = cantidad de renglones de descuento; "desc_<GRUPO>" = descuento de ese grupo.
+  { nombre: '12 carne + 12 pizzas con docena (dos grupos): descuento propio de cada uno', items: [[CARNE, 12], [PIZZA_DOC, 12]], lista: 1, esperado: { unidades: 24, subtotal: 54000, docenas: 2, descuento: 3500, total: 50500, grupos: 2, desc_EMPANADAS: 1000, desc_PIZZAS: 2500 } },
+  { nombre: '6 carne + 6 pizzas con docena: NO se mezclan, sin descuento', items: [[CARNE, 6], [PIZZA_DOC, 6]], lista: 1, esperado: { unidades: 12, subtotal: 27000, docenas: 0, descuento: 0, total: 27000, grupos: 0 } },
+  { nombre: '24 carne + 12 pizzas con docena: 2 docenas y 1 docena', items: [[CARNE, 24], [PIZZA_DOC, 12]], lista: 1, esperado: { unidades: 36, subtotal: 72000, docenas: 3, descuento: 4500, total: 67500, grupos: 2, desc_EMPANADAS: 2000, desc_PIZZAS: 2500 } },
+  { nombre: '13 pizzas con docena: una docena descontada ($2.500)', items: [[PIZZA_DOC, 13]], lista: 1, esperado: { unidades: 13, subtotal: 39000, docenas: 1, descuento: 2500, total: 36500, grupos: 1, desc_PIZZAS: 2500 } },
+  { nombre: '6 carne + 12 pizzas con docena: solo descuentan las pizzas', items: [[CARNE, 6], [PIZZA_DOC, 12]], lista: 1, esperado: { unidades: 18, subtotal: 45000, docenas: 1, descuento: 2500, total: 42500, grupos: 1, desc_PIZZAS: 2500 } },
+  { nombre: '6 carne + 6 canastitas + 12 pizzas con docena: carne y canastita (mismo grupo) forman una docena', items: [[CARNE, 6], [CANASTITA, 6], [PIZZA_DOC, 12]], lista: 1, esperado: { unidades: 24, subtotal: 51000, docenas: 2, descuento: 3000, total: 48000, grupos: 2, desc_EMPANADAS: 500, desc_PIZZAS: 2500 } }
+];
+
+// Grupo de ventas de una categoría (misma regla que fn_grupo_recuento en la base): grupo_caja, si no la sección, si no OTROS.
+export const CASOS_GRUPO = [
+  { nombre: 'canastita: sección CANASTITAS pero grupo de ventas EMPANADAS', cat: { grupo: 'CANASTITAS', grupo_caja: 'EMPANADAS' }, esperado: 'EMPANADAS' },
+  { nombre: 'sin grupo de ventas: usa la sección, en mayúsculas',           cat: { grupo: 'pizzas', grupo_caja: '' },             esperado: 'PIZZAS' },
+  { nombre: 'recorta espacios y mayúsculas (grupo_caja nulo)',              cat: { grupo: '  empanadas ', grupo_caja: null },     esperado: 'EMPANADAS' },
+  { nombre: 'grupo_caja con solo espacios se ignora',                       cat: { grupo: 'Pizzas', grupo_caja: '   ' },          esperado: 'PIZZAS' },
+  { nombre: 'sin ningún dato: OTROS',                                       cat: {},                                              esperado: 'OTROS' },
+  { nombre: 'categoría inexistente (undefined): OTROS',                     cat: undefined,                                       esperado: 'OTROS' }
 ];
 
 // Búsqueda de precio: [nombre, lista de precios, id producto, id categoría, id lista, esperado {unidad, docena}]
@@ -118,7 +139,7 @@ export const CASOS_FORMATO = [
 // Así un descuento sin redondear a centavos (1015,3846 en vez de 1015,38) se detecta como falla.
 const casiIgual = (a, b) => Math.abs(a - b) < 0.000001;
 
-export function ejecutarTodo({ buscarPrecio, calcularSubtotalItem, resumirPedido, formatearPesos, listaTienePrecios }) {
+export function ejecutarTodo({ buscarPrecio, calcularSubtotalItem, resumirPedido, formatearPesos, listaTienePrecios, grupoDeVentas }) {
   const resultados = [];
   const sumar = (grupo, nombre, ok, esperado, obtenido) => resultados.push({ grupo, nombre, ok, esperado, obtenido });
 
@@ -126,10 +147,12 @@ export function ejecutarTodo({ buscarPrecio, calcularSubtotalItem, resumirPedido
     // Arma las líneas igual que el panel del pedido: precio de la lista + si el producto permite docena.
     const lineas = c.items.map(([prod, cantidad]) => {
       const precio = buscarPrecio(PRECIOS, prod.id, prod.cat, c.lista);
-      return { cantidad, precioUnidad: precio.unidad, precioDocena: precio.docena, permiteDocena: prod.docena };
+      return { cantidad, precioUnidad: precio.unidad, precioDocena: precio.docena, permiteDocena: prod.docena, grupo: prod.grupo };
     });
     const r = resumirPedido(lineas);
-    const obtenido = { unidades: r.unidades, subtotal: r.subtotal, docenas: r.docenasCompletas, descuento: r.descuentoTotal, total: r.total };
+    const obtenido = { unidades: r.unidades, subtotal: r.subtotal, docenas: r.docenasCompletas, descuento: r.descuentoTotal, total: r.total, grupos: r.descuentos.length };
+    // Descuento de cada grupo: desc_EMPANADAS, desc_PIZZAS... (si el esperado pide uno que no salió, el caso falla)
+    r.descuentos.forEach(d => { obtenido['desc_' + d.grupo] = d.descuento; });
     const ok = Object.keys(c.esperado).every(k => casiIgual(obtenido[k], c.esperado[k]));
     sumar('Pedido completo', c.nombre, ok, c.esperado, obtenido);
   });
@@ -152,6 +175,16 @@ export function ejecutarTodo({ buscarPrecio, calcularSubtotalItem, resumirPedido
     CASOS_LISTA_TIENE_PRECIOS.forEach(c => {
       const obtenido = listaTienePrecios(...c.args);
       sumar('Lista con precios', c.nombre, obtenido === c.esperado, c.esperado, obtenido);
+    });
+  }
+
+  // grupoDeVentas es nueva (script 75): si el corredor todavía no la pasa, falla a la vista en lugar de saltearse.
+  if (typeof grupoDeVentas !== 'function') {
+    sumar('Grupo de ventas', 'el corredor no le pasó grupoDeVentas a ejecutarTodo', false, 'una función', typeof grupoDeVentas);
+  } else {
+    CASOS_GRUPO.forEach(c => {
+      const obtenido = grupoDeVentas(c.cat);
+      sumar('Grupo de ventas', c.nombre, obtenido === c.esperado, c.esperado, obtenido);
     });
   }
 
