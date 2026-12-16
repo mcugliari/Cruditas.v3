@@ -111,6 +111,21 @@ export const CASOS_LISTA_TIENE_PRECIOS = [
   { nombre: 'acepta el nombre alternativo de columna (id_lista)', args: [[{ id_lista: 3, id_categoria: 7, id_producto: null, precio: 2000 }], 3], esperado: true }
 ];
 
+// Aviso al cargar precios de lista: la docena es lo que cuestan las 12 unidades juntas (no solo avisa: no impide guardar).
+export const CASOS_AVISO_DOCENA = [
+  { nombre: 'docena normal (1500 / 17000): sin aviso',                   args: [1500, 17000],   esperado: null },
+  { nombre: 'docena menor que una unidad (11000 / 10000): aviso',        args: [11000, 10000],  esperado: 'menor_que_unidad' },
+  { nombre: 'docena menor que una unidad (1500 / 1400): aviso',          args: [1500, 1400],    esperado: 'menor_que_unidad' },
+  { nombre: 'docena más cara que 12 sueltas (1500 / 19000): sin ahorro', args: [1500, 19000],   esperado: 'sin_ahorro' },
+  { nombre: 'docena = 12 unidades (1500 / 18000): válida, sin aviso',    args: [1500, 18000],   esperado: null },
+  { nombre: 'docena igual a la unidad (1500 / 1500): no es menor, sin aviso', args: [1500, 1500], esperado: null },
+  { nombre: 'sin precio de docena (null): sin aviso',                    args: [1500, null],    esperado: null },
+  { nombre: 'precio de docena 0: sin aviso',                             args: [1500, 0],       esperado: null },
+  { nombre: 'sin precio de unidad: sin aviso',                           args: [null, 17000],   esperado: null },
+  { nombre: 'acepta textos numéricos ("11000" / "10000")',               args: ['11000', '10000'], esperado: 'menor_que_unidad' },
+  { nombre: 'valores inválidos (NaN): sin aviso',                        args: [NaN, 17000],    esperado: null }
+];
+
 // Subtotal de una línea con docenas por separado: [nombre, cantidad, precios, permite docena, esperado]
 export const CASOS_SUBTOTAL = [
   { nombre: '13 con docena = 1 docena + 1 suelta',   args: [13, { unidad: 1500, docena: 17000 }, true],  esperado: 18500 },
@@ -139,7 +154,7 @@ export const CASOS_FORMATO = [
 // Así un descuento sin redondear a centavos (1015,3846 en vez de 1015,38) se detecta como falla.
 const casiIgual = (a, b) => Math.abs(a - b) < 0.000001;
 
-export function ejecutarTodo({ buscarPrecio, calcularSubtotalItem, resumirPedido, formatearPesos, listaTienePrecios, grupoDeVentas }) {
+export function ejecutarTodo({ buscarPrecio, calcularSubtotalItem, resumirPedido, formatearPesos, listaTienePrecios, grupoDeVentas, avisoPrecioDocena }) {
   const resultados = [];
   const sumar = (grupo, nombre, ok, esperado, obtenido) => resultados.push({ grupo, nombre, ok, esperado, obtenido });
 
@@ -185,6 +200,16 @@ export function ejecutarTodo({ buscarPrecio, calcularSubtotalItem, resumirPedido
     CASOS_GRUPO.forEach(c => {
       const obtenido = grupoDeVentas(c.cat);
       sumar('Grupo de ventas', c.nombre, obtenido === c.esperado, c.esperado, obtenido);
+    });
+  }
+
+  // avisoPrecioDocena es nueva: si el corredor no la pasa, falla a la vista en lugar de saltearse.
+  if (typeof avisoPrecioDocena !== 'function') {
+    sumar('Aviso de precio de docena', 'el corredor no le pasó avisoPrecioDocena a ejecutarTodo', false, 'una función', typeof avisoPrecioDocena);
+  } else {
+    CASOS_AVISO_DOCENA.forEach(c => {
+      const obtenido = avisoPrecioDocena(...c.args);
+      sumar('Aviso de precio de docena', c.nombre, obtenido === c.esperado, c.esperado, obtenido);
     });
   }
 
