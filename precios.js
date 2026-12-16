@@ -54,6 +54,25 @@ export function titularGrupo(texto) {
 
 
 // -----------------------------------------------------------------------------
+// avisoPrecioDocena
+//   Revisa un par (precio de la unidad, precio de la docena) al cargar una lista de precios. El precio de la docena
+//   es lo que cuestan las 12 unidades JUNTAS (no el precio de cada una). Devuelve:
+//     'menor_que_unidad' -> la docena sale menos que UNA unidad (casi seguro se cargó mal)
+//     'sin_ahorro'       -> la docena sale más que 12 unidades sueltas (no genera descuento)
+//     null               -> nada que avisar (también sin alguno de los dos precios, o con precio 0)
+//   Solo avisa: no impide guardar. Una docena igual a 12 unidades es válida (no hay ahorro, pero no es un error).
+// -----------------------------------------------------------------------------
+export function avisoPrecioDocena(precioUnidad, precioDocena) {
+  const un = Number(precioUnidad);
+  const doc = Number(precioDocena);
+  if (!(un > 0) || !(doc > 0)) return null;   // vacío, 0 o inválido: no hay nada que comparar
+  if (doc < un) return 'menor_que_unidad';
+  if (doc > un * 12) return 'sin_ahorro';
+  return null;
+}
+
+
+// -----------------------------------------------------------------------------
 // buscarPrecio
 //   Devuelve { unidad, docena } de un producto para una lista de precios.
 //     listaPrecios -> filas de TB_DLISTA_PRECIOS (id_lista_precio, id_categoria, id_producto,

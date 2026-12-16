@@ -838,10 +838,17 @@ export function actualizarResumenCarrito() {
   // Desglose (solo si hay descuento): primero el Subtotal, después el Descuento, y recién abajo el total.
   poner('subtotal-pedido', formatearPesos(subtotalSinDescuento));
   poner('monto-descuento', formatearPesos(-descuentoTotal));
-  // Con un solo grupo: "(2 doc.)". Con varios, se aclara cuántas docenas hay de cada uno: "(2 doc. Empanadas · 1 doc. Pizzas)".
+  // Con un solo grupo: "(2 doc.)". Con varios, el texto va corto para que entre en el panel: "(2 doc. · 2 grupos)", y el
+  // detalle por grupo queda en el title del elemento ("1 doc. Empanadas: -$ 1.000 · 1 doc. Pizzas: -$ 5.000"); el desglose
+  // completo se ve en el detalle del pedido guardado.
   poner('detalle-descuento', descuentos.length > 1
-    ? `(${descuentos.map(d => `${d.docenas} doc. ${titularGrupo(d.grupo)}`).join(' · ')})`
+    ? `(${docenasCompletas} doc. · ${descuentos.length} grupos)`
     : `(${docenasCompletas} doc.)`);
+  const elDetalleDesc = document.getElementById('detalle-descuento');
+  if (elDetalleDesc) {
+    if (descuentos.length > 1) elDetalleDesc.title = descuentos.map(d => `${d.docenas} doc. ${titularGrupo(d.grupo)}: ${formatearPesos(-d.descuento)}`).join(' · ');
+    else elDetalleDesc.removeAttribute('title');
+  }
   document.getElementById('pos-desglose')?.classList.toggle('d-none', descuentoTotal <= 0);
   poner('monto-total-pedido', textoTotal);
   // Los guardamos para mostrarlos en la ventana de cobro.

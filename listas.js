@@ -1,5 +1,6 @@
 import { supabaseAdmin } from './config.js';
-import { mostrarNotificacion, confirmarAccion, esc, mensajeErrorFuncion } from './utils.js';
+import { mostrarNotificacion, confirmarAccion, esc, mensajeErrorFuncion, formatearPesos } from './utils.js';
+import { avisoPrecioDocena } from './precios.js';
 
 // -----------------------------------------------------------------------------
 // Categorías de sistema (interna)
@@ -415,6 +416,21 @@ export async function cargarMatrizPrecios() {
   }).join('');
 }
 
+// Aviso (NO bloquea el guardado) cuando el precio de la docena parece mal cargado. El precio de la docena es lo que
+// cuestan las 12 unidades JUNTAS. La regla vive en precios.js (avisoPrecioDocena, con sus pruebas).
+function avisarPrecioDocena(nombre, precioUnidad, precioDocena) {
+  const aviso = avisoPrecioDocena(precioUnidad, precioDocena);
+  if (aviso === 'menor_que_unidad') {
+    mostrarNotificacion(
+      `${nombre}: la docena (${formatearPesos(precioDocena)}) sale menos que una sola unidad (${formatearPesos(precioUnidad)}). `
+      + 'Se guardó igual, pero revisalo: el precio de la docena es lo que cuestan las 12 unidades juntas.', 'warning');
+  } else if (aviso === 'sin_ahorro') {
+    mostrarNotificacion(
+      `${nombre}: la docena (${formatearPesos(precioDocena)}) sale más que 12 unidades sueltas (${formatearPesos(Number(precioUnidad) * 12)}), `
+      + 'así que no genera descuento. Se guardó igual.', 'warning');
+  }
+}
+
 export async function guardarPrecioCategoria(id_categoria, idDetalle) {
   const idLista = document.getElementById('select-lista-activa').value;
   const inputUn = document.getElementById(`cat-un-${id_categoria}`);
@@ -459,6 +475,7 @@ export async function guardarPrecioCategoria(id_categoria, idDetalle) {
         ? `Se quitó el precio de ${nombreCat} en esta lista.`
         : `Precio de ${nombreCat} guardado.`
     );
+    avisarPrecioDocena(nombreCat, precio_unidad, precio_docena);
     await cargarMatrizPrecios();   // se redibuja con lo guardado y se limpia la marca "Sin guardar"
   } finally {
     if (boton) boton.disabled = false;
@@ -519,6 +536,7 @@ export async function guardarPrecioEspecial(e) {
   else {
     $('#modal-precio-especial').modal('hide');
     mostrarNotificacion('Precio especial guardado.');
+    avisarPrecioDocena('Precio especial', precio_unidad, precio_docena);
     cargarMatrizPrecios();
   }
 }
