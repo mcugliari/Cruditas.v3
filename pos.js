@@ -15,7 +15,7 @@ import { abrirModalCobro } from './cobro.js';
 import { leerPreferenciasImpresion } from './preferencias.js';
 import { imprimirAutomatico } from './impresion.js';
 import { mostrarAvisoConAccion, cerrarAvisoAccion } from './avisoAccion.js';
-import { buscarPrecio, calcularDescuentoDocena, listaTienePrecios, resumirPedido } from './precios.js';
+import { buscarPrecio, calcularDescuentoDocena, listaTienePrecios, resumirPedido, grupoDeVentas, titularGrupo } from './precios.js';
 
 // calcularSubtotalItem se mudó a precios.js; se vuelve a exportar acá por si algún archivo lo importaba desde pos.js.
 export { calcularSubtotalItem } from './precios.js';
@@ -377,11 +377,7 @@ function esCategoriaSistema(cat) {
   return Number(cat.id) === 99 || grupoDeCategoria(cat).toUpperCase() === 'SISTEMA';
 }
 
-// Texto de la solapa: 'PIZZAS' -> 'Pizzas'
-function titularGrupo(texto) {
-  const t = String(texto).trim();
-  return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
-}
+// (titularGrupo -'PIZZAS' -> 'Pizzas'- y grupoDeVentas viven en precios.js: una sola copia para POS y formulario.)
 
 // Devuelve la clase del ícono de Font Awesome según el nombre de la categoría.
 // Está en una función aparte porque lo usan las solapas Y las etiquetas de las
@@ -794,7 +790,8 @@ export function actualizarResumenCarrito() {
     const precioUnidad = precios.unidad || 0;
     const subTotalProducto = cant * precioUnidad;
 
-    lineasPedido.push({ cantidad: cant, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena });
+    // grupo: las docenas se arman dentro de cada grupo de ventas (grupo_caja, o la sección si no hay): script 75.
+    lineasPedido.push({ cantidad: cant, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena, grupo: grupoDeVentas(cat) });
 
     // Miniatura: igual que en el catálogo (ícono de reemplazo + foto encima si hay URL).
     const urlFoto = urlImagenSegura(p.imagen_url);
@@ -829,7 +826,7 @@ export function actualizarResumenCarrito() {
 
   // 2. Totales y descuento por docena combinada (funciones puras de precios.js)
   const {
-    unidades: totalItems, subtotal: subtotalSinDescuento, docenasCompletas, descuentoTotal, total: montoTotalFinal
+    unidades: totalItems, subtotal: subtotalSinDescuento, docenasCompletas, descuentoTotal, descuentos, total: montoTotalFinal
   } = resumirPedido(lineasPedido);
 
   html += '</ul>';
@@ -841,7 +838,10 @@ export function actualizarResumenCarrito() {
   // Desglose (solo si hay descuento): primero el Subtotal, después el Descuento, y recién abajo el total.
   poner('subtotal-pedido', formatearPesos(subtotalSinDescuento));
   poner('monto-descuento', formatearPesos(-descuentoTotal));
-  poner('detalle-descuento', `(${docenasCompletas} doc.)`);
+  // Con un solo grupo: "(2 doc.)". Con varios, se aclara cuántas docenas hay de cada uno: "(2 doc. Empanadas · 1 doc. Pizzas)".
+  poner('detalle-descuento', descuentos.length > 1
+    ? `(${descuentos.map(d => `${d.docenas} doc. ${titularGrupo(d.grupo)}`).join(' · ')})`
+    : `(${docenasCompletas} doc.)`);
   document.getElementById('pos-desglose')?.classList.toggle('d-none', descuentoTotal <= 0);
   poner('monto-total-pedido', textoTotal);
   // Los guardamos para mostrarlos en la ventana de cobro.

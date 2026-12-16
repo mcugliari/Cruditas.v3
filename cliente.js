@@ -1,5 +1,5 @@
 import { supabasePublic } from './config.js';
-import { buscarPrecio, resumirPedido } from './precios.js';
+import { buscarPrecio, resumirPedido, grupoDeVentas, titularGrupo } from './precios.js';
 
 let cacheCategorias = [];
 let cacheProductos = [];
@@ -145,11 +145,7 @@ function esCategoriaSistema(cat) {
   return Number(cat.id) === 99 || grupoDeCategoria(cat).toUpperCase() === 'SISTEMA';
 }
 
-// Texto del bloque: 'PIZZAS' -> 'Pizzas'
-function titularGrupo(texto) {
-  const t = String(texto).trim();
-  return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
-}
+// (titularGrupo -'PIZZAS' -> 'Pizzas'- y grupoDeVentas viven en precios.js: una sola copia para el POS y este formulario.)
 
 // Clase del ícono de Font Awesome según el nombre (los mismos íconos que el POS).
 function iconoCategoria(nombre) {
@@ -454,7 +450,9 @@ function obtenerResumenCarritoCliente() {
     const precioUnidad = precios.unidad || 0;
     const subTotal = cantidad * precioUnidad;
 
-    lineasPedido.push({ cantidad, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena });
+    // grupo de ventas de la categoría (script 76: menu_publico ya trae grupo_caja): las docenas se arman dentro de cada grupo.
+    const catProd = cacheCategorias.find(c => Number(c.id) === Number(idCatProd));
+    lineasPedido.push({ cantidad, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena, grupo: grupoDeVentas(catProd) });
 
     listaItems.push({
       id: p.id,
@@ -466,7 +464,7 @@ function obtenerResumenCarritoCliente() {
   });
 
   const {
-    unidades: totalUnidades, subtotal: subtotalSinDescuento, docenasCompletas, descuentoTotal, total
+    unidades: totalUnidades, subtotal: subtotalSinDescuento, docenasCompletas, descuentoTotal, descuentos, total
   } = resumirPedido(lineasPedido);
 
   // Nunca negativo (como estaba antes en esta pantalla).
@@ -477,6 +475,7 @@ function obtenerResumenCarritoCliente() {
     subtotalSinDescuento,
     descuentoTotal,
     docenasCompletas,
+    descuentos,
     totalFinal,
     listaItems
   };
@@ -630,14 +629,18 @@ function renderizarResumenEnModalCliente() {
 
   // Subtotal y descuento (solo si hay descuento por docena). Son valores ya calculados en precios.js.
   if (resumen.descuentoTotal > 0) {
-    const docs = resumen.docenasCompletas;
-    html += `
-      <div class="fila-calculo"><span>Subtotal</span><span>${formatoPesos(resumen.subtotalSinDescuento)}</span></div>
+    html += `<div class="fila-calculo"><span>Subtotal</span><span>${formatoPesos(resumen.subtotalSinDescuento)}</span></div>`;
+    // Un renglón por grupo con descuento (script 75: cada grupo tiene su docena y su descuento). Con un solo
+    // grupo se ve igual que siempre; con varios se aclara a qué grupo corresponde cada uno.
+    const variosGrupos = resumen.descuentos.length > 1;
+    resumen.descuentos.forEach(d => {
+      html += `
       <div class="fila-desc">
-        <span><i class="fas fa-tag mr-1" aria-hidden="true"></i> Descuento por docena
-          <small class="d-block">${docs === 1 ? '1 docena promocional' : docs + ' docenas promocionales'}</small></span>
-        <span>-${formatoPesos(resumen.descuentoTotal)}</span>
+        <span><i class="fas fa-tag mr-1" aria-hidden="true"></i> Descuento por docena${variosGrupos ? ' · ' + esc(titularGrupo(d.grupo)) : ''}
+          <small class="d-block">${d.docenas === 1 ? '1 docena promocional' : d.docenas + ' docenas promocionales'}</small></span>
+        <span>-${formatoPesos(d.descuento)}</span>
       </div>`;
+    });
   }
 
   html += `

@@ -41,19 +41,13 @@ function sumarATarjeta(tarjetas, item, unidades, monto) {
   t.pestanas.add(grupoPestanasDe(item));
 }
 
-// El descuento por docena (producto 999, monto negativo) no es de un grupo: se reparte entre las tarjetas
-// que tienen productos con docena, en proporción a sus unidades. Con un solo grupo con docena, va entero ahí.
-function repartirDescuento(tarjetas, descuento) {
-  if (!descuento) return;
-  const lista = Object.values(tarjetas);
-  if (lista.length === 0) return;
-  const totalDocena = lista.reduce((suma, t) => suma + t.unidadesDocena, 0);
-  if (totalDocena > 0) {
-    lista.forEach(t => { t.monto += descuento * t.unidadesDocena / totalDocena; });
-  } else {
-    // Caso raro (sin productos con docena en el rango): va a la tarjeta con más unidades.
-    lista.sort((a, b) => b.unidades - a.unidades)[0].monto += descuento;
-  }
+// El descuento por docena (producto 999, monto negativo) YA TRAE SU GRUPO (script 75: una línea por grupo; script 77:
+// ventas_por_producto devuelve una fila de descuento por grupo, con ese grupo en grupo_recuento). Se suma directo a la
+// tarjeta de su grupo: ya no se reparte entre tarjetas. No cuenta como unidades ni agrega la sección «SISTEMA» al título.
+function sumarDescuentoATarjeta(tarjetas, item, monto) {
+  const clave = grupoRecuentoDe(item);
+  const t = (tarjetas[clave] ??= { unidades: 0, unidadesDocena: 0, monto: 0, pestanas: new Set() });
+  t.monto += monto;
 }
 
 // Título: la sección que se llama igual que el grupo va primero; las demás, alfabéticas. "Empanadas + Canastitas".
@@ -236,7 +230,7 @@ export async function generarResumenVentasProductos() {
   // 1. Ventas por producto según los PAGOS del rango (script 50): la venta cuenta el día en que se cobra
   //    (aunque el pedido se retire después) y cada pago se reparte entre las líneas de su pedido en proporción a lo
   //    cobrado. Una devolución resta el día en que ocurre. La base devuelve una fila por producto; el renglón de
-  //    descuento por docena (producto 999) viene con monto negativo.
+  //    descuento por docena (producto 999) viene con monto negativo, una fila por grupo.
   const { data: filas, error: errVentas } = await supabaseAdmin.rpc('ventas_por_producto', {
     p_desde: fDesde,
     p_hasta: fHasta,
@@ -276,10 +270,11 @@ export async function generarResumenVentasProductos() {
     const grupoNombre = grupoPestanasDe(item);
     const catNombre = item.categoria || 'Sin Categoría';
 
-    // La bonificación (producto 999) no se muestra como producto ni es de un grupo: solo se acumula su
-    // monto, que después se reparte entre las tarjetas con productos de docena (repartirDescuento).
+    // La bonificación (producto 999) no se muestra como producto: su monto (una fila por grupo) se suma a la tarjeta
+    // de su grupo y al total de descuentos de la nota.
     if (esDescuento) {
       descuentoTotal += monto;
+      sumarDescuentoATarjeta(tarjetas, item, monto);
       return;
     }
 
@@ -300,8 +295,7 @@ export async function generarResumenVentasProductos() {
   const redondearUnidades = (n) => Math.round(n * 100) / 100;
   Object.values(productosAgrupados).forEach(r => { r.unidades = redondearUnidades(r.unidades); });
 
-  // 3. Renderizar KPIs visuales superiores (el descuento por docena ya viene repartido entre las tarjetas)
-  repartirDescuento(tarjetas, descuentoTotal);
+  // 3. Renderizar KPIs visuales superiores (el descuento por docena ya quedó en la tarjeta de su grupo)
   renderizarTarjetasGrupos(tarjetas);
 
   // 4. Renderizar Tabla de Detalle
