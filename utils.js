@@ -380,7 +380,7 @@ export function llenarSelectCuentas(select, cuentas, idPreseleccion = null, sald
 // =============================================================================
 export function confirmarAccion({
   titulo = 'Confirmar', mensaje = '', textoConfirmar = 'Aceptar', textoCancelar = 'Cancelar',
-  peligro = false, pedirMotivo = false
+  peligro = false, pedirMotivo = false, aviso = ''
 } = {}) {
   // new Promise((resolve) => ...): "resolve" es la función que entrega la respuesta
   // cuando la ventana se cierra. Quien llamó con "await" queda esperando hasta entonces.
@@ -408,6 +408,10 @@ export function confirmarAccion({
             </h5>
           </div>
           <div class="modal-body">
+            ${aviso ? `
+            <div class="alert alert-warning font-weight-bold mb-3" role="alert" style="font-size: 16px; white-space: pre-line;">
+              <i class="fas fa-exclamation-triangle mr-2"></i>${esc(aviso)}
+            </div>` : ''}
             <p class="mb-0" style="white-space: pre-line;">${esc(mensaje)}</p>
             ${pedirMotivo ? `
             <div class="form-group mt-3 mb-0">

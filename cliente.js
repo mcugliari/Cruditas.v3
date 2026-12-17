@@ -31,7 +31,7 @@ let whatsappNegocio = '';
 const INFO_LOCAL = {
   direccion: 'Catriel 4806 - La Tablada',   // ej.: 'Av. Siempre Viva 123, Springfield'
   horario: 'Lun a Sáb de 17 a 20 hs',     // ej.: 'Lun a Sáb de 10 a 21 hs'
-  pago: 'Efectivo o transferencia al retirar'         // ej.: 'Efectivo o transferencia al retirar'
+  pago: 'Efectivo al retirar o transferencia'         // ej.: 'Efectivo al retirar o transferencia'
 };
 
 // Token opcional del link (?t=...). Lo genera el bot desde el servidor.
@@ -704,7 +704,7 @@ function mostrarPasoExito(idPedido, total, nombre, telefono, items = []) {
         </div>
       </div>
       ${htmlWhatsApp}
-      <p class="exito-cerrar">Ya podés cerrar esta página.</p>
+      <p class="exito-cerrar">Listo, ya podés salir de esta página.</p>
     </div>
   `;
 

@@ -1200,6 +1200,7 @@ export function inicializarCierreCaja() {
 
     // Resumen de lo que se va a hacer (la ventana respeta los saltos de línea).
     let mensajeConfirmar = '¿Estás seguro de confirmar y cerrar la caja diaria?';
+    let avisoQuedaTodo = '';   // se muestra aparte, en un recuadro amarillo (utils.confirmarAccion, parámetro `aviso`)
     if (efectivoQueda !== null) {
       mensajeConfirmar += `\n\nQueda en caja para mañana: $${formatearMoneda(efectivoQueda)}`;
       if (reparto) {
@@ -1213,7 +1214,7 @@ export function inicializarCierreCaja() {
     // Hay reservas pero no se escribió "queda": todo lo contado queda en el cajón. Se dice antes de cerrar
     // para que no pase por olvido. No bloquea: con "Volver" se puede corregir.
     else if (bloqueVisible && efectivoReal > 0) {
-      mensajeConfirmar += `\n\nATENCIÓN: queda todo en la caja ($${formatearMoneda(efectivoReal)}). No pasa nada a las reservas.`;
+      avisoQuedaTodo = `Queda todo en la caja ($${formatearMoneda(efectivoReal)}). No pasa nada a las reservas.`;
     }
 
     // Se cierra el día que está en pantalla (el del resumen), no «hoy».
@@ -1232,6 +1233,7 @@ export function inicializarCierreCaja() {
     const ok = await confirmarAccion({
       titulo: 'Cerrar caja',
       mensaje: mensajeConfirmar,
+      aviso: avisoQuedaTodo,
       textoConfirmar: 'Sí, cerrar caja'
     });
     if (!ok) return;

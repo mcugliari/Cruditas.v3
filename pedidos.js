@@ -1243,7 +1243,10 @@ export async function verDetallePedido(idPedido) {
       imprimirComprobante(pedidoObj, false);
     };
     
-    const items = pedido.TB_DPEDIDOS || [];
+    // El renglón de descuento por docena (el que trae `grupo_descuento`) va siempre al final, aunque la base
+    // devuelva las líneas en otro orden (pasa en algunos pedidos viejos). sort() es estable: el resto no se mueve.
+    const items = [...(pedido.TB_DPEDIDOS || [])]
+      .sort((a, b) => (a.grupo_descuento != null) - (b.grupo_descuento != null));
     const htmlItems = items.length > 0 
       ? items.map(item => {
           // Renglón de descuento por docena (script 75): una línea por grupo. En ese renglón `cantidad` son las

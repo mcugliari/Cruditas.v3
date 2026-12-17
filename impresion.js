@@ -80,6 +80,10 @@ export function imprimirComprobante(pedido, esComandaCocina = false, esModificad
     ? items.filter(item => !esItemDescuento(item))
     : items.filter(item => !esItemDescuento(item) || Number(item.subTotal) !== 0);
 
+  // Los renglones de descuento por docena van siempre al final, aunque la base devuelva las líneas en otro
+  // orden (pasa en algunos pedidos viejos). sort() es estable: el resto de las líneas no se mueve.
+  itemsAImprimir.sort((a, b) => esItemDescuento(a) - esItemDescuento(b));
+
   const filasHTML = itemsAImprimir.map(item => {
     const esDescuento = esItemDescuento(item);
 
