@@ -1210,6 +1210,11 @@ export function inicializarCierreCaja() {
         });
       }
     }
+    // Hay reservas pero no se escribió "queda": todo lo contado queda en el cajón. Se dice antes de cerrar
+    // para que no pase por olvido. No bloquea: con "Volver" se puede corregir.
+    else if (bloqueVisible && efectivoReal > 0) {
+      mensajeConfirmar += `\n\nATENCIÓN: queda todo en la caja ($${formatearMoneda(efectivoReal)}). No pasa nada a las reservas.`;
+    }
 
     // Se cierra el día que está en pantalla (el del resumen), no «hoy».
     const fechaACerrar = resumenCierreActual.fecha;
