@@ -489,12 +489,15 @@ function nombreGrupo(grupo) {
 
 // -----------------------------------------------------------------------------
 // htmlVentasPorGrupo  (interna)
-//   Arma la tabla de ventas por grupo. Recibe: datos -> lo que devuelve ventas_por_grupo (script 45).
+//   Arma la tabla de ventas por grupo. Recibe: datos -> lo que devuelve ventas_por_grupo (script 45),
+//   y letraGrande -> true en el detalle del historial (15 px); en la ventana del día queda compacta.
 //   Columnas: Grupo | Unidades | Ventas brutas | Descuento docena | Neto | Neto cobrado en efectivo.
 //   Esta última es la útil para decidir el reparto a reservas. Si la suma de los grupos no da el total
 //   (pedidos viejos o editados), se agrega la fila "Otros / ajustes" con la diferencia.
 // -----------------------------------------------------------------------------
-function htmlVentasPorGrupo(datos) {
+function htmlVentasPorGrupo(datos, { letraGrande = false } = {}) {
+  const chica = letraGrande ? '' : 'small';
+  const estilo = letraGrande ? 'style="font-size: 0.95rem;"' : '';
   const dinero = (n) => '$' + formatearMoneda(n);
   const grupos = datos.grupos || [];
 
@@ -516,7 +519,7 @@ function htmlVentasPorGrupo(datos) {
   const otrosEf = Number(datos.otros_neto_efectivo || 0);
   const filaOtros = (otros !== 0 || otrosEf !== 0) ? `
       <tr class="text-muted">
-        <td>Otros / ajustes<br><small>pedidos sin detalle o editados</small></td>
+        <td>Otros / ajustes<br><span class="${chica}">pedidos sin detalle o editados</span></td>
         <td class="text-right">-</td><td class="text-right">-</td><td class="text-right">-</td>
         <td class="text-right">${dinero(otros)}</td>
         <td class="text-right" style="background:#fff8e1;">${dinero(otrosEf)}</td>
@@ -527,9 +530,9 @@ function htmlVentasPorGrupo(datos) {
   const descTotal = sumar('descuento_docena');
 
   return `
-    <div class="small font-weight-bold text-uppercase mb-1">Ventas por grupo</div>
+    <div class="${chica} font-weight-bold text-uppercase mb-1" ${estilo}>Ventas por grupo</div>
     <div class="table-responsive">
-      <table class="table table-sm table-borderless mb-1 small">
+      <table class="table table-sm table-borderless mb-1 ${chica}" ${estilo}>
         <thead class="text-muted">
           <tr>
             <th>Grupo</th><th class="text-right">Unid.</th><th class="text-right">Ventas brutas</th>
@@ -550,7 +553,7 @@ function htmlVentasPorGrupo(datos) {
         </tfoot>
       </table>
     </div>
-    <small class="text-muted">Solo informativo. El neto en efectivo sirve para decidir cuánto va a cada reserva.</small>`;
+    <div class="text-muted ${chica}" ${estilo}>Solo informativo. El neto en efectivo sirve para decidir cuánto va a cada reserva.</div>`;
 }
 
 
@@ -584,6 +587,46 @@ async function cargarVentasPorGrupo(fechaISO) {
     const destino = document.getElementById('ventas-por-grupo-cierre');
     if (destino) destino.innerHTML = '<small class="text-muted">No se pudieron cargar las ventas por grupo.</small>';
   }
+}
+
+
+// -----------------------------------------------------------------------------
+// mostrarGruposDelCierre  (interna)
+//   Ventas por grupo en el detalle de un cierre del historial.
+//   - Con copia guardada al cerrar (script 78): se muestra esa, aunque después cambien los grupos.
+//   - Sin copia y cierre vigente: se calcula ahora y se avisa.
+//   - Sin copia y cierre anulado: no se muestra, porque ese día pudo tener más movimientos después.
+//   Recibe: cierre -> la fila del historial.
+// -----------------------------------------------------------------------------
+async function mostrarGruposDelCierre(cierre) {
+  const lugar = document.getElementById('ventas-por-grupo-historial');
+  if (!lugar) return;
+
+  let datos = cierre.ventas_grupo;
+  let aviso = '';
+
+  if (!datos) {
+    if (cierre.estado !== 'CERRADO') return;
+    lugar.textContent = 'Cargando ventas por grupo...';
+    try {
+      const { data, error } = await supabaseAdmin.rpc('ventas_por_grupo', { p_fecha: cierre.fecha });
+      if (error) throw error;
+      datos = data;
+      aviso = '<div class="alert alert-warning py-2 mb-2" style="font-size: 0.95rem;">'
+        + 'Calculado hoy con los grupos actuales: puede diferir de lo que se veía el día del cierre.</div>';
+    } catch (err) {
+      console.error('No se pudieron cargar las ventas por grupo del cierre:', err);
+      if (lugar.isConnected) lugar.textContent = 'No se pudieron cargar las ventas por grupo.';
+      return;
+    }
+    // Si mientras tanto se abrió otro cierre, este lugar ya no está en la página: no se toca el nuevo.
+    if (!lugar.isConnected) return;
+  }
+
+  // Un día sin ventas (solo egresos) no tiene nada para desglosar.
+  lugar.innerHTML = Number(datos.cantidad_pedidos) === 0
+    ? ''
+    : `<div class="mb-3">${aviso}${htmlVentasPorGrupo(datos, { letraGrande: true })}</div>`;
 }
 
 
@@ -1320,7 +1363,7 @@ export async function cargarTablaHistorialCierres() {
       .select(`
         id, fecha, total_general, efectivo_sistema, efectivo_real, diferencia_efectivo,
         gastos_efectivo, gastos_banco, total_gastos, retiros_efectivo, observaciones, estado,
-        efectivo_inicial, efectivo_queda,
+        efectivo_inicial, efectivo_queda, ventas_grupo,
         TB_DCIERRE_CAJA (
           monto, egresos, saldo_neto, cantidad_transacciones, TB_BMEDIO_PAGO ( nombre )
         ),
@@ -1551,6 +1594,8 @@ export function verDetalleCierre(idCierre) {
 
     ${bloqueCuentas}
 
+    <div id="ventas-por-grupo-historial"></div>
+
     <div class="p-2 bg-light rounded mb-2 border">
       <small class="d-block"><strong>Gastos y pagos en efectivo:</strong> $${formatearMoneda(cierre.gastos_efectivo)}</small>
       <small class="d-block"><strong>Gastos y pagos por banco / otros:</strong> $${formatearMoneda(cierre.gastos_banco)}</small>
@@ -1569,6 +1614,8 @@ export function verDetalleCierre(idCierre) {
 
   document.getElementById('body-modal-detalle-cierre').innerHTML = html;
   $('#modalDetalleCierre').modal('show');
+
+  mostrarGruposDelCierre(cierre);
 
   // A qué reserva fue cada importe (se carga aparte para que la ventana abra al instante).
   if (pasoAReservas > 0) cargarRepartoDelCierre(cierre.id, cierre.estado);

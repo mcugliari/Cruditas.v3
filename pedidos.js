@@ -522,7 +522,15 @@ function alternarGrupoPendientes(clave) {
 // Atajo de los chips: abre el grupo (si estaba plegado) y baja hasta su encabezado.
 function irAGrupoPendientes(clave) {
   if (!grupoAbierto(clave)) fijarGrupoAbierto(clave, true);
-  document.querySelector(`.grupo-toggle[data-grupo="${clave}"]`)?.closest('tr')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const fila = document.querySelector(`.grupo-toggle[data-grupo="${clave}"]`)?.closest('tr');
+  if (!fila) return;
+  // En celular la barra del grupo es fija (sticky) sobre el scroll de la página: si ya quedó fija, el navegador la da
+  // por visible y no vuelve a subir. Se la suelta un instante para que calcule su lugar real (el destino queda fijado
+  // en la llamada). En PC, con scroll interno, no hace falta y soltarla rompe el salto.
+  const soltar = window.matchMedia('(max-width: 767.98px)').matches;
+  if (soltar) fila.style.position = 'static';
+  fila.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (soltar) fila.style.position = '';
 }
 
 // Chips de arriba: uno por grupo que tenga pedidos, con la cantidad y, en "falta cobrar" y "a devolver", el monto.
@@ -1208,7 +1216,7 @@ export async function verDetallePedido(idPedido) {
     }
     document.getElementById('detalle-medio-pago').innerHTML =
       (sd.medios
-        ? esc(sd.medios) + (sd.cuentas ? `<small class="d-block text-muted font-weight-normal">${esc(sd.cuentas)}</small>` : '')
+        ? esc(sd.medios) + (sd.cuentas ? `<small class="d-block text-muted font-weight-normal" style="font-size: 0.95rem;">${esc(sd.cuentas)}</small>` : '')
         : '<span class="text-muted font-weight-normal">Sin cobrar</span>')
       + resumenPago;
     document.getElementById('detalle-monto-total').innerText = `$${formatearMoneda(pedido.importe_total)}`;

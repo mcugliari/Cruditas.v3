@@ -66,6 +66,13 @@ let cuentaMovimientosId = null;
 // rango largo, la nota avisa cuántos hay en total para que se acoten las fechas.
 const LIMITE_MOVIMIENTOS = 300;
 
+// Tamaño de cada tanda al traer los importes para los totales (Supabase limita las filas por consulta).
+const TANDA_TOTALES = 1000;
+
+// Número de la última carga pedida. Si llega la respuesta de una carga anterior (otro filtro u
+// otra cuenta), se descarta para que no pise a la nueva.
+let secuenciaMovimientos = 0;
+
 // Evita registrar dos veces los eventos del filtro de fechas (se enganchan al abrir la ventana por primera vez).
 let filtrosMovimientosListos = false;
 
@@ -712,6 +719,69 @@ export async function abrirMovimientosCuenta(id) {
 
 
 // -----------------------------------------------------------------------------
+// traerImportes  (interna)
+//   Trae SOLO los importes de todos los movimientos del período, en tandas, para sumar aunque
+//   la lista muestre menos. Devuelve null si no se pudieron traer exactamente "total" filas:
+//   es preferible no mostrar totales antes que mostrar una suma incompleta.
+// -----------------------------------------------------------------------------
+async function traerImportes(idCuenta, desde, hasta, total) {
+  const filas = [];
+  while (filas.length < total) {
+    let consulta = supabaseAdmin
+      .from('VW_MOVIMIENTOS_CUENTA')
+      .select('monto')
+      .eq('id_cuenta', idCuenta);
+    if (desde) consulta = consulta.gte('fecha', desde);
+    if (hasta) consulta = consulta.lte('fecha', hasta);
+
+    // El orden tiene que ser siempre el mismo entre tandas para no repetir ni saltear filas
+    // (id_origen solo no alcanza: se repite entre orígenes distintos).
+    const { data, error } = await consulta
+      .order('fecha')
+      .order('origen')
+      .order('id_origen')
+      .order('tipo')
+      .range(filas.length, filas.length + TANDA_TOTALES - 1);
+    if (error || !data || data.length === 0) break;
+    filas.push(...data);
+  }
+  return filas.length === total ? filas : null;
+}
+
+
+// -----------------------------------------------------------------------------
+// mostrarTotales  (interna)
+//   Entradas = montos positivos, Salidas = montos negativos (incluye transferencias, ajustes y
+//   devoluciones), Neto = la diferencia. Se suma en centavos para no arrastrar decimales.
+//   Recibe: filas con { monto }, o null si no se pudieron calcular.
+// -----------------------------------------------------------------------------
+function mostrarTotales(filas) {
+  const montos = document.getElementById('mov-cuenta-totales-montos');
+  const aviso = document.getElementById('mov-cuenta-totales-aviso');
+  montos.classList.toggle('d-none', !filas);
+  aviso.textContent = filas ? '' : 'No se pudieron calcular los totales del período. Volvé a tocar el filtro.';
+  document.getElementById('mov-cuenta-totales').classList.remove('d-none');
+  if (!filas) return;
+
+  let entradas = 0;
+  let salidas = 0;
+  filas.forEach(f => {
+    const centavos = Math.round(Number(f.monto) * 100);
+    if (centavos > 0) entradas += centavos;
+    else salidas += centavos;
+  });
+  const neto = entradas + salidas;
+
+  document.getElementById('mov-cuenta-entradas').textContent = dinero(entradas / 100);
+  document.getElementById('mov-cuenta-salidas').textContent = dinero(salidas / 100);
+  const elNeto = document.getElementById('mov-cuenta-neto');
+  elNeto.textContent = dinero(neto / 100);
+  elNeto.classList.toggle('text-success', neto > 0);
+  elNeto.classList.toggle('text-danger', neto < 0);
+}
+
+
+// -----------------------------------------------------------------------------
 // cargarMovimientosCuenta  (interna)
 //   Trae los movimientos de la cuenta abierta y dibuja la lista.
 //   Cada fila viene de VW_MOVIMIENTOS_CUENTA con el monto CON SIGNO: + entra, - sale.
@@ -730,6 +800,10 @@ async function cargarMovimientosCuenta() {
   const desde = document.getElementById('mov-cuenta-desde').value;
   const hasta = document.getElementById('mov-cuenta-hasta').value;
   const nota = document.getElementById('mov-cuenta-nota');
+
+  // Los totales anteriores se ocultan ya: no deben quedar a la vista con otro filtro u otra cuenta.
+  const secuencia = ++secuenciaMovimientos;
+  document.getElementById('mov-cuenta-totales').classList.add('d-none');
 
   if (desde && hasta && desde > hasta) {
     nota.textContent = '';
@@ -752,9 +826,8 @@ async function cargarMovimientosCuenta() {
     .order('id_origen', { ascending: false })
     .limit(LIMITE_MOVIMIENTOS);
 
-  // Si el usuario cambió el filtro mientras esperaba, esta respuesta ya quedó vieja.
-  if (document.getElementById('mov-cuenta-desde').value !== desde ||
-      document.getElementById('mov-cuenta-hasta').value !== hasta) return;
+  // Si cambió el filtro o la cuenta mientras esperaba, esta respuesta ya quedó vieja.
+  if (secuencia !== secuenciaMovimientos) return;
 
   if (error) {
     tbody.innerHTML = `<tr><td colspan="5" class="text-danger text-center">${esc(mensajeErrorFuncion(error, 'movimiento'))}</td></tr>`;
@@ -771,6 +844,7 @@ async function cargarMovimientosCuenta() {
     tbody.innerHTML = (desde || hasta)
       ? '<tr><td colspan="5" class="text-center text-muted py-3">No hay movimientos en ese período.</td></tr>'
       : '<tr><td colspan="5" class="text-center text-muted py-3">Esta cuenta no tiene movimientos desde la fecha de su saldo inicial.</td></tr>';
+    mostrarTotales([]);
     return;
   }
 
@@ -807,6 +881,14 @@ async function cargarMovimientosCuenta() {
         <td class="text-center">${acciones}</td>
       </tr>`;
   }).join('');
+
+  // Totales: si la lista ya trajo todo el período se suman esas filas; si quedó recortada,
+  // se piden aparte todos los importes.
+  const importes = total <= lista.length
+    ? lista
+    : await traerImportes(cuentaMovimientosId, desde, hasta, total);
+  if (secuencia !== secuenciaMovimientos) return;
+  mostrarTotales(importes);
 }
 
 

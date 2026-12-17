@@ -512,3 +512,45 @@ tr.fila-grupo-estado { scroll-margin-top: 76px; }
   #sec-pedidos-dia .table:not(.tabla-pendientes) tbody > tr:has(> td:nth-child(7)) > td:nth-child(6) .badge { white-space: normal; max-width: 10rem; line-height: 1.25; }
   #sec-pedidos-dia .table:not(.tabla-pendientes) tbody > tr:has(> td:nth-child(7)) > td:nth-child(7) { grid-area: acc; }
 }
+
+/* =============================================================================
+   CELULAR · SEGUNDA TANDA (16/12/2026): Historial compacto, barras fijas en Pendientes y barra azul.
+   Solo menos de 768 px de ancho. PARA REVERTIR: borrar desde este comentario hasta el final del archivo
+   (y en index.html, el botón "Filtros" del Historial).
+   ============================================================================= */
+@media (max-width: 767.98px) {
+
+  /* G) Barra azul: campana y parlante en una sola línea. Para hacerles lugar, el nombre de usuario se recorta. */
+  .main-header li:has(> #aviso-pedidos) { display: flex; align-items: center; flex: 0 0 auto; }
+  .main-header .navbar-nav.ml-auto { min-width: 0; }
+  .main-header li:has(> #nav-usuario-conectado) { min-width: 0; }
+  .main-header #nav-usuario-conectado { display: block; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* H) Historial: botón para desplegar los filtros */
+  .btn-filtros-historial { min-height: 44px; font-size: 1rem; }
+  #sec-pedidos-dia #filtros-historial-cuerpo label.small { font-size: .95rem !important; }
+
+  /* I) Totales: las dos de plata arriba y las tres cantidades abajo */
+  #sec-pedidos-dia #kpis-historial { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .4rem; margin-left: 0; margin-right: 0; }
+  #sec-pedidos-dia #kpis-historial > div { grid-column: span 2; max-width: none; width: auto; margin: 0 !important; padding: 0; }
+  #sec-pedidos-dia #kpis-historial > div:nth-child(-n+2) { grid-column: span 3; }
+  #sec-pedidos-dia #kpis-historial .small-box > .inner { padding: .35rem .45rem !important; }
+  #sec-pedidos-dia #kpis-historial h4 { font-size: 1.25rem; }
+  #sec-pedidos-dia #kpis-historial p { font-size: .95rem !important; line-height: 1.15; }
+
+  /* J) Pendientes: chips pegados arriba y, debajo, la barra del grupo que se está mirando.
+        "sticky" no funciona si un contenedor recorta o scrollea: por eso se liberan la tarjeta y la tabla
+        (en celular los pedidos son tarjetas, no hace falta deslizar de costado). */
+  #sec-pedidos-dia:has(table.tabla-pendientes) { --ped-chips-alto: 52px; }
+  #sec-pedidos-dia:has(table.tabla-pendientes) .card { overflow: visible; overflow: clip; }
+  #sec-pedidos-dia:has(table.tabla-pendientes) .table-responsive { overflow: visible; }
+  #sec-pedidos-dia:has(table.tabla-pendientes) .resumen-pendientes:not(:empty) {
+    position: sticky; top: 0; z-index: 20; height: var(--ped-chips-alto);
+    margin-bottom: .25rem !important; padding: 6px 0; background: var(--cruditas-bg, #f4f6f9);
+  }
+  #sec-pedidos-dia .table.tabla-pendientes tbody > tr.fila-grupo-estado {
+    position: sticky; top: var(--ped-chips-alto); z-index: 19; scroll-margin-top: var(--ped-chips-alto);
+  }
+  /* Todas las barras de grupo miden lo mismo: si no, al taparse una con otra asomaría la más alta */
+  #sec-pedidos-dia .table.tabla-pendientes .grupo-toggle { min-height: 64px; align-content: center; }
+}
