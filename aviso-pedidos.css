@@ -318,6 +318,16 @@ tr.fila-grupo-estado { scroll-margin-top: 76px; }
 #sec-pedidos-dia .btn.btn-accion-aviso:hover { background: #f1f4f8; border-color: #b8c2cf; color: var(--ped-navy); }
 
 /* =============================================================================
+   NOMBRE DE LA CUENTA EN LA TABLA DEL HISTORIAL · 15 px
+   Antes era el 80 % del texto de la tabla (la clase .small de Bootstrap). Solo la tabla (768 px o más):
+   en Pendientes esa columna está oculta y en el celular una línea más grande haría las tarjetas más altas
+   (menos pedidos por pantalla). Para revertir: borrar este bloque (de este comentario al cierre de la @media).
+   ============================================================================= */
+@media (min-width: 768px) {
+  #sec-pedidos-dia .table:not(.tabla-pendientes) td.col-medio .small { font-size: .9375rem; }
+}
+
+/* =============================================================================
    SCROLL INTERNO EN PENDIENTES · Gestión de Pedidos
    Solo la vista PENDIENTES: lo de arriba (título, pestañas, buscador y chips) queda fijo y solo scrollea la
    lista. El Historial NO cambia (sigue con el scroll normal de la página).
