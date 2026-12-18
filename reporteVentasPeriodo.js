@@ -1,5 +1,6 @@
 import { supabaseAdmin } from './config.js';
 import { mostrarNotificacion, obtenerFechaActualISO, esc, mensajeErrorFuncion } from './utils.js';
+import { cargarDocenasPorGrupo, docenasDelGrupo } from './docenasGrupo.js';
 
 // =============================================================================
 // Ventas por Período (pantalla #sec-ventas-periodo)
@@ -481,6 +482,15 @@ function dibujarResumenGruposCobrado(filas, total) {
 // =============================================================================
 
 // Docenas = unidades de productos que permiten docena / 12 (misma regla del resumen de ventas).
+// Se muestran SOLO si todos los productos del grupo permiten docena (con «Todos los grupos»: si lo cumplen todos
+// los grupos); si no, las celdas quedan vacías y la tarjeta «Docenas» no se dibuja (ver docenasGrupo.js).
+// infoDocenas se actualiza en cada consulta de la vista Entregado; null = no se pudo leer el catálogo (sin docenas).
+let infoDocenas = null;
+// Con «Todos los grupos» el total de docenas viene sumado de todos los grupos. Es exacto (suma solo los grupos con
+// docena) mientras ningún grupo mezcle productos con y sin docena; con una mezcla no se puede separar y se deja vacío.
+const docenasTotalVisibles = () => infoDocenas?.alguno === true && infoDocenas.mezcla === false;
+const docenasParciales = () => docenasTotalVisibles() && infoDocenas.todos === false;
+const AVISO_DOCENAS = 'Las docenas suman solo los grupos en los que todos los productos permiten docena.';
 const formatearDocenas = (n) =>
   Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 
@@ -519,15 +529,17 @@ export async function generarEntregasPorPeriodo() {
 
   const ant = rangoAnterior(fDesde, fHasta);
   const args = (d, h, agr) => ({ p_desde: d, p_hasta: h, p_agrupar: agr, p_grupo: grupo || null });
-  const [rFilas, rTotal, rPrev, rGrupos] = await Promise.all([
+  const [rFilas, rTotal, rPrev, rGrupos, rDocenas] = await Promise.all([
     supabaseAdmin.rpc('entregas_por_periodo', args(fDesde, fHasta, agrupar)),
     supabaseAdmin.rpc('entregas_por_periodo', args(fDesde, fHasta, 'total')),
     supabaseAdmin.rpc('entregas_por_periodo', args(ant.desde, ant.hasta, 'total')),
     // El resumen por grupo solo se pide con "Todos los grupos" (con un grupo elegido sobra).
     grupo
       ? Promise.resolve({ data: null, error: null })
-      : supabaseAdmin.rpc('resumen_grupos_entregado', { p_desde: fDesde, p_hasta: fHasta })
+      : supabaseAdmin.rpc('resumen_grupos_entregado', { p_desde: fDesde, p_hasta: fHasta }),
+    cargarDocenasPorGrupo()   // nunca falla: devuelve null si no pudo leer el catálogo
   ]);
+  infoDocenas = rDocenas;
 
   const error = rFilas.error || rTotal.error || rPrev.error || rGrupos.error;
   if (error) {
@@ -560,17 +572,21 @@ function dibujarEntregas(filas, total, prev, agrupar, ant, grupo = '') {
     return;
   }
 
+  // ¿Se muestran las docenas? Con un grupo elegido, las de ese grupo; con «Todos», solo si lo cumplen todos.
+  const verDocenas = grupo ? docenasDelGrupo(infoDocenas, grupo) : docenasTotalVisibles();
+
   tbody.innerHTML = filas.map(f => `
       <tr>
         <td>${esc(etiquetaPeriodo(f, agrupar))}</td>
         <td class="text-center">${formatearEntero(f.r_pedidos)}</td>
         <td class="text-center">${formatearEntero(f.r_unidades)}</td>
-        <td class="text-center">${formatearDocenas(Number(f.r_unidades_docena) / 12)}</td>
+        <td class="text-center">${verDocenas ? formatearDocenas(Number(f.r_unidades_docena) / 12) : ''}</td>
       </tr>`).join('');
 
   document.getElementById('total-ee-pedidos').textContent = formatearEntero(total.r_pedidos);
   document.getElementById('total-ee-unidades').textContent = formatearEntero(total.r_unidades);
-  document.getElementById('total-ee-docenas').textContent = formatearDocenas(Number(total.r_unidades_docena) / 12);
+  document.getElementById('total-ee-docenas').textContent =
+    verDocenas ? formatearDocenas(Number(total.r_unidades_docena) / 12) : '';
   if (tfoot) tfoot.style.display = '';
 
   // Tarjetas: pedidos entregados, unidades y docenas, cada una contra el período anterior.
@@ -592,14 +608,14 @@ function dibujarEntregas(filas, total, prev, agrupar, ant, grupo = '') {
         </div>
       </div>`;
     cont.innerHTML = `
-      <p class="small text-muted mb-1">${grupo ? 'Grupo ' + esc(grupo) + '. ' : ''}Comparado con el período anterior (${fechaLarga(ant.desde)} al ${fechaLarga(ant.hasta)}).</p>
+      <p class="small text-muted mb-1">${grupo ? 'Grupo ' + esc(grupo) + '. ' : ''}Comparado con el período anterior (${fechaLarga(ant.desde)} al ${fechaLarga(ant.hasta)}).${!grupo && docenasParciales() ? ' ' + AVISO_DOCENAS : ''}</p>
       <div class="row mb-3">
         ${tarjeta('Pedidos entregados' + sufijo, formatearEntero(total.r_pedidos), 'fa-truck', 'bg-success',
                   comp(total.r_pedidos, prev?.r_pedidos, formatearEntero))}
         ${tarjeta('Unidades entregadas' + sufijo, formatearEntero(total.r_unidades), 'fa-boxes-stacked', 'bg-info',
                   comp(total.r_unidades, prev?.r_unidades, formatearEntero))}
-        ${tarjeta('Docenas' + sufijo, formatearDocenas(docAct), 'fa-layer-group', 'bg-warning',
-                  comp(docAct, docAnt, formatearDocenas))}
+        ${verDocenas ? tarjeta('Docenas' + sufijo, formatearDocenas(docAct), 'fa-layer-group', 'bg-warning',
+                  comp(docAct, docAnt, formatearDocenas)) : ''}
       </div>`;
   }
 }
@@ -632,7 +648,7 @@ function dibujarResumenGruposEntregado(filas, total) {
               <td class="font-weight-bold">${esc(f.r_grupo)}</td>
               <td class="text-center">${formatearEntero(f.r_pedidos)}</td>
               <td class="text-center">${formatearEntero(f.r_unidades)}</td>
-              <td class="text-center">${formatearDocenas(Number(f.r_unidades_docena) / 12)}</td>
+              <td class="text-center">${docenasDelGrupo(infoDocenas, f.r_grupo) ? formatearDocenas(Number(f.r_unidades_docena) / 12) : ''}</td>
             </tr>`).join('')}
           </tbody>
           <tfoot class="bg-light font-weight-bold">
@@ -640,7 +656,7 @@ function dibujarResumenGruposEntregado(filas, total) {
               <td class="text-right">TOTAL DEL RANGO:</td>
               <td class="text-center">${formatearEntero(total.r_pedidos)}</td>
               <td class="text-center">${formatearEntero(suma('r_unidades'))}</td>
-              <td class="text-center">${formatearDocenas(suma('r_unidades_docena') / 12)}</td>
+              <td class="text-center">${docenasTotalVisibles() ? formatearDocenas(suma('r_unidades_docena') / 12) : ''}</td>
             </tr>
           </tfoot>
         </table>

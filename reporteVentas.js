@@ -1,5 +1,6 @@
 import { supabaseAdmin } from './config.js';
 import { mostrarNotificacion, obtenerFechaActualISO, esc, mensajeErrorFuncion } from './utils.js';
+import { cargarDocenasPorGrupo, docenasDelGrupo } from './docenasGrupo.js';
 
 // -----------------------------------------------------------------------------
 // Formato de números para este reporte.
@@ -32,6 +33,23 @@ const grupoPestanasDe = (item) => normalizarGrupo(item.grupo) || 'OTROS';
 
 // Suma una fila del resultado en la tarjeta de su grupo.
 //   unidadesDocena = unidades de productos que permiten docena (para mostrar las docenas de la tarjeta).
+// Qué grupos tienen TODOS sus productos con docena (catálogo completo; ver docenasGrupo.js). Se actualiza en cada
+// consulta. null = no se pudo leer: en ese caso no se muestran docenas en tarjetas ni en el pie de la tabla.
+let infoDocenas = null;
+
+// Total de docenas: suma SOLO los grupos que cumplen la regla (todos sus productos permiten docena).
+//   texto = '' si ningún grupo cumple; hayExcluidos = hay ventas de algún grupo que no suma (para la aclaración).
+function totalDocenas(tarjetas) {
+  const claves = Object.keys(tarjetas);
+  const cumplen = claves.filter(k => docenasDelGrupo(infoDocenas, k));
+  const unidades = cumplen.reduce((suma, k) => suma + tarjetas[k].unidadesDocena, 0);
+  return {
+    texto: cumplen.length ? `${formatearDocenas(unidades)} doc.` : '',
+    hayExcluidos: cumplen.length > 0 && cumplen.length < claves.length
+  };
+}
+const mostrarNotaDocenas = (id, visible) => document.getElementById(id)?.classList.toggle('d-none', !visible);
+
 function sumarATarjeta(tarjetas, item, unidades, monto) {
   const clave = grupoRecuentoDe(item);
   const t = (tarjetas[clave] ??= { unidades: 0, unidadesDocena: 0, monto: 0, pestanas: new Set() });
@@ -216,6 +234,11 @@ export async function generarResumenVentasProductos() {
     return;
   }
 
+  // Qué grupos muestran docenas (las dos solapas lo usan en las tarjetas y en el pie de la tabla).
+  infoDocenas = await cargarDocenasPorGrupo();
+  mostrarNotaDocenas('nota-resumen-docenas', false);      // se vuelve a mostrar solo si corresponde
+  mostrarNotaDocenas('nota-entregado-docenas', false);
+
   // Solapa "Entregado": otra consulta y otra tabla. La solapa "Cobrado" sigue desde acá sin cambios.
   enlazarSolapas();
   if (vistaActiva === 'ENTREGADO') {
@@ -328,9 +351,10 @@ export async function generarResumenVentasProductos() {
    tfoot.style.display = 'table-footer-group';
     document.getElementById('total-resumen-unidades').innerText = `${formatearUnidades(redondearUnidades(totalUnidadesGral))} u.`;
 
-    // Docenas del total: unidades de los productos que permiten docena (de todos los grupos).
-    const unidadesDocena = Object.values(tarjetas).reduce((suma, g) => suma + g.unidadesDocena, 0);
-    document.getElementById('total-resumen-docenas').innerText = `${formatearDocenas(unidadesDocena)} doc.`;
+    // Docenas del total: suman solo los grupos con todos sus productos con docena (si ninguno cumple, queda vacío).
+    const docTotal = totalDocenas(tarjetas);
+    document.getElementById('total-resumen-docenas').innerText = docTotal.texto;
+    mostrarNotaDocenas('nota-resumen-docenas', docTotal.hayExcluidos);
 
     document.getElementById('total-resumen-monto').innerText = formatearPesos(totalMontoGral);
   }
@@ -396,9 +420,10 @@ async function generarResumenEntregado(fDesde, fHasta, idCliente) {
   if (tfoot) {
     tfoot.style.display = 'table-footer-group';
     document.getElementById('total-entregado-unidades').innerText = `${formatearUnidades(totalUnidades)} u.`;
-    // Igual que en "Cobrado": docenas = unidades de los productos que permiten docena.
-    const unidadesDocena = Object.values(tarjetas).reduce((suma, g) => suma + g.unidadesDocena, 0);
-    document.getElementById('total-entregado-docenas').innerText = `${formatearDocenas(unidadesDocena)} doc.`;
+    // Igual que en "Cobrado": suman solo los grupos con todos sus productos con docena.
+    const docTotal = totalDocenas(tarjetas);
+    document.getElementById('total-entregado-docenas').innerText = docTotal.texto;
+    mostrarNotaDocenas('nota-entregado-docenas', docTotal.hayExcluidos);
   }
 }
 
@@ -470,8 +495,9 @@ function renderizarTarjetasGrupos(tarjetas, conMonto = true) {
 
   const html = claves.map(clave => {
     const g = tarjetas[clave];
-    // Las docenas se muestran solo si el grupo tiene productos que permiten docena.
-    const docenas = g.unidadesDocena > 0
+    // Las docenas se muestran solo si TODOS los productos del grupo permiten docena (en un grupo mezclado
+    // el número cubre solo una parte de las unidades y confunde).
+    const docenas = g.unidadesDocena > 0 && docenasDelGrupo(infoDocenas, clave)
       ? ` <small class="text-muted">(${formatearDocenas(g.unidadesDocena)} doc.)</small>`
       : '';
     const lineaMonto = conMonto
