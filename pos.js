@@ -10,7 +10,7 @@ import {
   pedidoPagoOrigen, setPedidoPagoOrigen
 } from './state.js';
 
-import { mostrarNotificacion, formatearFechaAR, obtenerFechaActualISO, mensajeErrorFuncion, esc, confirmarAccion, confirmarEntregaConSaldo, formatearPesos, esErrorDeConexion, nuevaClaveOperacion } from './utils.js';
+import { mostrarNotificacion, formatearFechaAR, obtenerFechaActualISO, mensajeErrorFuncion, esc, confirmarAccion, confirmarEntregaConSaldo, formatearPesos, esErrorDeConexion, nuevaClaveOperacion, hayConexion, MENSAJE_SIN_CONEXION } from './utils.js';
 import { abrirModalCobro } from './cobro.js';
 import { leerPreferenciasImpresion } from './preferencias.js';
 import { imprimirAutomatico } from './impresion.js';
@@ -1357,6 +1357,12 @@ async function descartarBorradorRecuperado() {
 
 export async function guardarPedido(estadoInicial, cobro = null) {
   if (guardandoPedido) return;
+  // Sin red el envío no puede salir: se avisa antes de bloquear botones y de armar la clave de operación.
+  // El pedido en pantalla no se toca. (Un corte DURANTE el envío lo sigue manejando guardarPedidoSinBloqueo.)
+  if (!hayConexion()) {
+    mostrarNotificacion(MENSAJE_SIN_CONEXION, 'warning');
+    return;
+  }
   guardandoPedido = true;
   // El botón que se apretó es "Cobrar" (data-estado="COBRAR") cuando hay cobro; si no, el del estado.
   const botonApretado = cobro ? 'COBRAR' : estadoInicial;

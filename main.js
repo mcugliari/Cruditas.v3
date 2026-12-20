@@ -7,6 +7,7 @@ import { inicializarPOS, cargarPOS, alCambiarCliente, alterarCantidad, vaciarCar
 import { cargarTablaPedidos, cambiarEstadoPedido, cobrarPedido, devolverPedido, traspasarPago, cargarPedidoConPago, editarPedido, verDetallePedido, abrirListadoPedidos, cambiarModoPedidos, marcarPedidoVisto, marcarTodosLosPedidosVistos } from './pedidos.js';
 import { iniciarReloj } from './reloj.js';   // fecha y hora de la barra superior
 import { iniciarAvisoPedidos } from './avisoPedidos.js';   // aviso de pedidos web nuevos + contador de pendientes
+import { iniciarEstadoConexion } from './estadoConexion.js';   // franja "Sin conexión" (D4)
 import { confirmarCobro, elegirMedioCobro, actualizarVueltoCobro } from './cobro.js';
 import { inicializarReporteVentas, generarResumenVentasProductos } from './reporteVentas.js';
 import { inicializarVentasPeriodo } from './reporteVentasPeriodo.js';   // Reportes > Ventas por Período (script 66)
@@ -128,6 +129,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   navegarA('pedidos', primerLink);
 
   iniciarReloj();
+
+  // 1 ter. Franja "Sin conexión": aparece sola si el equipo pierde la red y desaparece cuando vuelve.
+  iniciarEstadoConexion();
 
   // 1 bis. Aviso de pedidos web nuevos: campana arriba, sonido y contador de pendientes.
   // Al tocar la campana o el cartel se abre el listado en Pendientes.

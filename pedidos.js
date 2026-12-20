@@ -1,6 +1,6 @@
 import { supabaseAdmin } from './config.js';
 import { carrito, setPedidoEditandoId, setPedidoEditandoEstado, setPedidoPagoOrigen, setCarrito } from './state.js';
-import { mostrarNotificacion, obtenerFechaActualISO, mensajeErrorFuncion, confirmarAccion, confirmarEntregaConSaldo, esErrorDeConexion, nuevaClaveOperacion } from './utils.js';
+import { mostrarNotificacion, obtenerFechaActualISO, mensajeErrorFuncion, confirmarAccion, confirmarEntregaConSaldo, esErrorDeConexion, nuevaClaveOperacion, formatearPesos } from './utils.js';
 import { mostrarAvisoConAccion } from './avisoAccion.js';   // aviso fijo cuando se corta la conexión y no se sabe si el cobro quedó registrado
 import { abrirModalCobro } from './cobro.js';
 import { cargarPOS, renderizarGrillaPOS, alCambiarCliente, esperarPOSListo, actualizarModoEdicionPOS, guardarFotoPedidoEditando } from './pos.js';
@@ -91,7 +91,8 @@ const FILTRO_PENDIENTES = 'estado.in.(EN_PREPARACION,LISTO),and(estado.eq.ENTREG
 const COLUMNAS_PEDIDO = 'id, fecha, created_at, estado, importe_total, nombre_referencia, observaciones, canal, telefono, TB_BCLIENTES(nombre)';
 
 const redondear = (n) => Math.round(Number(n || 0) * 100) / 100;
-const pesos = (n) => `$${redondear(n).toLocaleString('es-AR')}`;
+// Formato único de importes: formatearPesos (utils.js) -> $ 43.000 / $ 1.234,50 / -$ 500.
+const pesos = (n) => formatearPesos(n);
 
 // -----------------------------------------------------------------------------
 // traerSaldos  (interna)
@@ -218,8 +219,8 @@ export async function cargarTablaPedidos() {
   });
 
   if (document.getElementById('kpi-total-cobrado')) {
-    document.getElementById('kpi-total-cobrado').innerText = `$${totalCobrado.toLocaleString('es-AR')}`;
-    document.getElementById('kpi-total-pendiente-cobro').innerText = `$${totalPendienteCobro.toLocaleString('es-AR')}`;
+    document.getElementById('kpi-total-cobrado').innerText = formatearPesos(totalCobrado);
+    document.getElementById('kpi-total-pendiente-cobro').innerText = formatearPesos(totalPendienteCobro);
     document.getElementById('kpi-cant-preparacion').innerText = cantPreparacion;
     document.getElementById('kpi-cant-preparados').innerText = cantPreparados;
     document.getElementById('kpi-cant-anulados').innerText = cantAnulados;
@@ -438,7 +439,7 @@ function filaPedidoHtml(p, s, opciones = {}) {
         ${htmlObservaciones}
       </td>
       <td class="col-medio">${medioPago}</td>
-      <td class="text-right font-weight-bold">$${(p.importe_total || 0).toLocaleString('es-AR')}</td>
+      <td class="text-right font-weight-bold">${formatearPesos(p.importe_total)}</td>
       <td class="text-center">${celdaEstadoPago}</td>
       <td class="text-center">${botonesAccion}</td>
     </tr>
@@ -940,7 +941,6 @@ export async function cobrarPedido(idPedido, entregar = false) {
     ayudaParcial: entregar ? 'El pedido se entrega igual y queda con ese saldo por cobrar.' : '',
     // Callback: la ventana lo llama al confirmar. true = se guardó (la ventana se cierra).
     alConfirmar: async (idMedio, idCuenta, _entregar, monto) => {
-      const pesos = (n) => `$${(Math.round(Number(n) * 100) / 100).toLocaleString('es-AR')}`;
       const esParcial = Math.round(Number(monto) * 100) < Math.round(Number(s.saldo) * 100);
 
       // "Cobrar y entregar" con cobro parcial: el pedido se entrega y queda debiendo. Se pide confirmación; si se vuelve
@@ -1190,11 +1190,6 @@ export async function verDetallePedido(idPedido) {
 
     pedidoActualModalId = idPedido;
 
-    const formatearMoneda = (val) => Number(val || 0).toLocaleString('es-AR', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    });
-
     document.getElementById('detalle-id-pedido').innerText = pedido.id;
     // Cobros del pedido: medios (y cuentas) con lo pagado y lo que falta o hay que devolver.
     let sd;
@@ -1219,7 +1214,7 @@ export async function verDetallePedido(idPedido) {
         ? esc(sd.medios) + (sd.cuentas ? `<small class="d-block text-muted font-weight-normal" style="font-size: 0.95rem;">${esc(sd.cuentas)}</small>` : '')
         : '<span class="text-muted font-weight-normal">Sin cobrar</span>')
       + resumenPago;
-    document.getElementById('detalle-monto-total').innerText = `$${formatearMoneda(pedido.importe_total)}`;
+    document.getElementById('detalle-monto-total').innerText = formatearPesos(pedido.importe_total);
 
     const clienteNombre = pedido.nombre_referencia || pedido.TB_BCLIENTES?.nombre || 'Consumidor Final';
     document.getElementById('detalle-cliente').innerHTML = `
@@ -1268,8 +1263,8 @@ export async function verDetallePedido(idPedido) {
                 <strong>${esc(nombreItem)}</strong>
               </td>
               <td class="text-center font-weight-bold">${etiquetaCant}</td>
-              <td class="text-right text-muted">$${formatearMoneda(item.precioUnitario)} <small class="text-secondary">${esDocena ? '/doc' : '/u'}</small></td>
-              <td class="text-right font-weight-bold">$${formatearMoneda(item.subTotal)}</td>
+              <td class="text-right text-muted">${formatearPesos(item.precioUnitario)} <small class="text-secondary">${esDocena ? '/doc' : '/u'}</small></td>
+              <td class="text-right font-weight-bold">${formatearPesos(item.subTotal)}</td>
             </tr>
           `;
         }).join('')

@@ -219,7 +219,7 @@ const MENSAJES_FUNCIONES = {
   total_invalido:       'El total de la compra debe ser mayor a cero.',
   monto_invalido:       'El monto no es válido (debe ser mayor a cero y no superar el total).',
   medio_invalido:       'El medio de pago no es válido.',
-  dia_cerrado:          'La caja de ese día ya está cerrada: no se pueden registrar cobros, pagos ni gastos en ese día. Si hace falta, anulá primero el cierre de caja.',
+  dia_cerrado:          'La caja de ese día ya está cerrada: no se pueden registrar cobros, pagos ni gastos. Si hace falta, el Dueño puede anular el cierre de caja.',
   caja_ya_cerrada:      'La caja de ese día ya está cerrada.',
   sin_movimientos:      'No hay ventas cobradas ni egresos para cerrar la caja de ese día.',
   efectivo_invalido:    'El efectivo contado no es válido.',
@@ -304,6 +304,18 @@ export function esErrorDeConexion(error) {
   if (codigo && !/^(FETCH|ECONN|ETIMEDOUT|ENOTFOUND)/i.test(codigo)) return false;
   return /failed to fetch|networkerror|network request failed|load failed|timeout|timed out|abort|fetch/i.test(String(error.message || error));
 }
+
+// -----------------------------------------------------------------------------
+// hayConexion / MENSAJE_SIN_CONEXION
+//   ¿El equipo dice que tiene red? (navigator.onLine). Sirve para NO armar un envío que seguro no va a salir.
+//   Límite: solo detecta que el equipo perdió la red (WiFi apagado, cable); con WiFi pero sin internet el navegador
+//   igual dice "online" y ahí manda el aviso de "no se pudo confirmar" (esErrorDeConexion) al enviar.
+//   Un "true" no garantiza que el envío salga; un "false" sí garantiza que no va a salir.
+// -----------------------------------------------------------------------------
+export function hayConexion() {
+  return globalThis.navigator ? globalThis.navigator.onLine !== false : true;
+}
+export const MENSAJE_SIN_CONEXION = 'No hay conexión a internet: no se puede guardar ni cobrar hasta que vuelva. Lo que cargaste sigue en pantalla.';
 
 // -----------------------------------------------------------------------------
 // nuevaClaveOperacion

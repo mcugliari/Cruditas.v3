@@ -43,7 +43,7 @@ import { supabaseAdmin } from './config.js';
 import { puedeAlMenos } from './roles.js';   // el rol decide si se ve "Anular cierre"
 import {
   mostrarNotificacion, esc, mensajeErrorFuncion, mensajeErrorBD,
-  formatearMoneda, formatearFechaAR, obtenerFechaActualISO, confirmarAccion
+  formatearPesos, formatearFechaAR, obtenerFechaActualISO, confirmarAccion
 } from './utils.js';
 
 
@@ -110,10 +110,10 @@ function htmlMovimientoCuentas(filas) {
     return `
     <div class="list-group-item py-2 mov-cuenta-fila">
       <span class="mov-cuenta-nombre">${esc(f.nombre)}${f.sinCuenta ? '<br><small class="text-muted">cobros o pagos sin cuenta cargada</small>' : ''}</span>
-      <span class="text-right" data-label="Entra">$${formatearMoneda(f.entra)}</span>
-      <span class="text-right ${Number(f.sale) > 0 ? 'text-danger' : 'text-muted'}" data-label="Sale">${Number(f.sale) > 0 ? '-$' + formatearMoneda(f.sale) : '-'}</span>
-      <span class="text-right ${traspasos < 0 ? 'text-danger' : (traspasos > 0 ? 'text-success' : 'text-muted')}" data-label="Traspasos y ajustes">${traspasos === 0 ? '-' : (traspasos > 0 ? '+' : '-') + '$' + formatearMoneda(Math.abs(traspasos))}</span>
-      <span class="text-right font-weight-bold" data-label="Neto">${neto < 0 ? '-' : ''}$${formatearMoneda(Math.abs(neto))}</span>
+      <span class="text-right" data-label="Entra">${formatearPesos(f.entra)}</span>
+      <span class="text-right ${Number(f.sale) > 0 ? 'text-danger' : 'text-muted'}" data-label="Sale">${Number(f.sale) > 0 ? formatearPesos(-Number(f.sale)) : '-'}</span>
+      <span class="text-right ${traspasos < 0 ? 'text-danger' : (traspasos > 0 ? 'text-success' : 'text-muted')}" data-label="Traspasos y ajustes">${traspasos === 0 ? '-' : (traspasos > 0 ? '+' : '') + formatearPesos(traspasos)}</span>
+      <span class="text-right font-weight-bold" data-label="Neto">${formatearPesos(neto)}</span>
     </div>`;
   }).join('');
 
@@ -129,12 +129,12 @@ function htmlMovimientoCuentas(filas) {
 function htmlBannerEsperado(efectivoEsperado, efectivoInicial = 0) {
   // Si el día arrancó con efectivo en el cajón (lo que quedó del cierre anterior), se aclara que ya está incluido.
   const textoInicial = Number(efectivoInicial) > 0
-    ? `<br><small class="text-muted">incluye $${formatearMoneda(efectivoInicial)} que había al empezar el día</small>` : '';
+    ? `<br><small class="text-muted">incluye ${formatearPesos(efectivoInicial)} que había al empezar el día</small>` : '';
   return `
     <div class="d-flex justify-content-between align-items-center p-3 mb-2 rounded border border-warning" style="background:#fff8e1;">
       <span><strong>EFECTIVO ESPERADO EN CAJA</strong><br>
         <small class="text-muted">lo que debería haber en el cajón según el sistema</small>${textoInicial}</span>
-      <strong class="h4 mb-0">$${formatearMoneda(efectivoEsperado)}</strong>
+      <strong class="h4 mb-0">${formatearPesos(efectivoEsperado)}</strong>
     </div>`;
 }
 
@@ -155,8 +155,6 @@ function htmlBannerEsperado(efectivoEsperado, efectivoInicial = 0) {
 let fechaCierre = null;                        // null = hoy; si no, el día atrasado que se está cerrando
 let contadorResumen = 0;                       // descarta cargas viejas si se cambia de día rápido
 let pendientesAnteriores = Promise.resolve([]);  // días sin cerrar anteriores al que se muestra
-
-const signoPesos = (n) => `${Number(n) < 0 ? '-' : ''}$${formatearMoneda(Math.abs(Number(n)))}`;
 
 // Días posteriores al último cierre y anteriores a «fecha», con efectivo distinto de cero, del más viejo
 // al más nuevo. Los anteriores a un cierre no se listan: ya no se pueden cerrar sin anularlo.
@@ -208,12 +206,12 @@ function dibujarAvisoDias(dias, fecha, esHoy) {
     const total = dias.reduce((s, d) => s + Number(d.neto), 0);
     // El botón va solo en el más viejo: cerrar otro dejaría los anteriores sin poder cerrarse.
     const fila = (d, i) => `<div class="d-flex justify-content-between align-items-center border-top py-1">
-        <span>${formatearFechaAR(d.fecha)}: <strong>${signoPesos(d.neto)}</strong></span>
+        <span>${formatearFechaAR(d.fecha)}: <strong>${formatearPesos(d.neto)}</strong></span>
         ${i === 0 ? `<button type="button" class="btn btn-accion btn-accion-ok" data-cierre-accion="elegir" data-fecha="${d.fecha}"><i class="fas fa-lock"></i> Cerrar este día</button>` : ''}
       </div>`;
     const titulo = dias.length === 1
       ? `El ${formatearFechaAR(dias[0].fecha)} quedó sin cerrar`
-      : `${dias.length} días sin cerrar, ${signoPesos(total)} en efectivo`;
+      : `${dias.length} días sin cerrar, ${formatearPesos(total)} en efectivo`;
     html += `<div class="alert alert-warning py-2">
         <div class="font-weight-bold"><i class="fas fa-exclamation-triangle mr-1"></i>${titulo}</div>
         ${dias.length > 1 ? '<button type="button" class="btn btn-accion btn-accion-ver my-1" data-cierre-accion="ver"><i class="fas fa-list"></i> Ver los días</button>' : ''}
@@ -276,8 +274,8 @@ export async function cargarResumenVentasDia() {
         <div class="alert alert-warning text-center my-2 p-3">
           <h6 class="font-weight-bold mb-1">🔒 La caja del ${fechaTextoAR} ya se encuentra CERRADA.</h6>
           <p class="small mb-2">
-            Total rendido: <strong>$${formatearMoneda(resumen.total_general)}</strong> |
-            Dif. Efectivo: <strong>$${formatearMoneda(resumen.diferencia_efectivo)}</strong>
+            Total rendido: <strong>${formatearPesos(resumen.total_general)}</strong> |
+            Dif. Efectivo: <strong>${formatearPesos(resumen.diferencia_efectivo)}</strong>
           </p>
           ${puedeAlMenos('DUENO') ? `<button type="button" class="btn btn-accion btn-accion-peligro mt-1" id="btn-anular-cierre">
             <i class="fas fa-lock-open"></i> Anular cierre y reabrir caja
@@ -320,7 +318,7 @@ export async function cargarResumenVentasDia() {
       html += `
         <div class="list-group-item d-flex justify-content-between align-items-center py-2">
           <span>Efectivo en caja al empezar el día <small class="text-muted">(lo que quedó del cierre anterior)</small></span>
-          <span class="font-weight-bold">$${formatearMoneda(efectivoInicial)}</span>
+          <span class="font-weight-bold">${formatearPesos(efectivoInicial)}</span>
         </div>`;
     }
 
@@ -333,13 +331,13 @@ export async function cargarResumenVentasDia() {
       html += `
         <div class="list-group-item d-flex justify-content-between align-items-center py-2">
           <span><strong>${esc(m.nombre)}</strong> <small class="text-muted">(${m.cantidad} ped.)</small></span>
-          <span class="font-weight-bold">$${formatearMoneda(m.ventas)}</span>
+          <span class="font-weight-bold">${formatearPesos(m.ventas)}</span>
         </div>`;
     });
     html += `
       <div class="list-group-item d-flex justify-content-between align-items-center bg-light py-2">
         <span><strong>TOTAL VENTAS:</strong></span>
-        <strong class="text-success">$${formatearMoneda(resumen.total_ventas)}</strong>
+        <strong class="text-success">${formatearPesos(resumen.total_ventas)}</strong>
       </div>`;
 
     // EGRESOS: solo se muestra la sección si hubo alguno.
@@ -351,7 +349,7 @@ export async function cargarResumenVentasDia() {
       const lineaEgreso = (texto, monto) => Number(monto) > 0 ? `
         <div class="list-group-item d-flex justify-content-between align-items-center py-2">
           <span>${texto}</span>
-          <span class="font-weight-bold text-danger">-$${formatearMoneda(monto)}</span>
+          <span class="font-weight-bold text-danger">${formatearPesos(-monto)}</span>
         </div>` : '';
 
       html += lineaEgreso('Gastos y pagos en efectivo', resumen.gastos_efectivo);
@@ -373,7 +371,7 @@ export async function cargarResumenVentasDia() {
       html += `
         <div class="list-group-item d-flex justify-content-between align-items-center py-2">
           <span>Traspasos y ajustes de efectivo <small class="text-muted">(depósitos, extracciones)</small></span>
-          <span class="font-weight-bold ${traspasosEfectivo < 0 ? 'text-danger' : 'text-success'}">${traspasosEfectivo < 0 ? '-' : '+'}$${formatearMoneda(Math.abs(traspasosEfectivo))}</span>
+          <span class="font-weight-bold ${traspasosEfectivo < 0 ? 'text-danger' : 'text-success'}">${traspasosEfectivo < 0 ? '' : '+'}${formatearPesos(traspasosEfectivo)}</span>
         </div>`;
     }
 
@@ -470,9 +468,9 @@ function actualizarDiferenciaEfectivo() {
   if (dif === 0) {
     contDif.innerHTML = `<span class="text-success">✔ Caja conforme (sin diferencia).</span>`;
   } else if (dif > 0) {
-    contDif.innerHTML = `<span class="text-info">ℹ Sobrante de efectivo: +$${formatearMoneda(dif)}</span>`;
+    contDif.innerHTML = `<span class="text-info">ℹ Sobrante de efectivo: +${formatearPesos(dif)}</span>`;
   } else {
-    contDif.innerHTML = `<span class="text-danger">⚠️ Faltante de efectivo: -$${formatearMoneda(Math.abs(dif))}</span>`;
+    contDif.innerHTML = `<span class="text-danger">⚠️ Faltante de efectivo: ${formatearPesos(-Math.abs(dif))}</span>`;
   }
 }
 
@@ -498,7 +496,6 @@ function nombreGrupo(grupo) {
 function htmlVentasPorGrupo(datos, { letraGrande = false } = {}) {
   const chica = letraGrande ? '' : 'small';
   const estilo = letraGrande ? 'style="font-size: 0.95rem;"' : '';
-  const dinero = (n) => '$' + formatearMoneda(n);
   const grupos = datos.grupos || [];
 
   const filas = grupos.map(g => {
@@ -507,10 +504,10 @@ function htmlVentasPorGrupo(datos, { letraGrande = false } = {}) {
       <tr>
         <td class="font-weight-bold">${esc(nombreGrupo(g.grupo))}</td>
         <td class="text-right">${Number(g.unidades)}</td>
-        <td class="text-right">${dinero(g.ventas_brutas)}</td>
-        <td class="text-right ${desc > 0 ? 'text-danger' : 'text-muted'}">${desc > 0 ? '-' + dinero(desc) : '-'}</td>
-        <td class="text-right">${dinero(g.neto)}</td>
-        <td class="text-right font-weight-bold" style="background:#fff8e1;">${dinero(g.neto_efectivo)}</td>
+        <td class="text-right">${formatearPesos(g.ventas_brutas)}</td>
+        <td class="text-right ${desc > 0 ? 'text-danger' : 'text-muted'}">${desc > 0 ? formatearPesos(-desc) : '-'}</td>
+        <td class="text-right">${formatearPesos(g.neto)}</td>
+        <td class="text-right font-weight-bold" style="background:#fff8e1;">${formatearPesos(g.neto_efectivo)}</td>
       </tr>`;
   }).join('');
 
@@ -521,8 +518,8 @@ function htmlVentasPorGrupo(datos, { letraGrande = false } = {}) {
       <tr class="text-muted">
         <td>Otros / ajustes<br><span class="${chica}">pedidos sin detalle o editados</span></td>
         <td class="text-right">-</td><td class="text-right">-</td><td class="text-right">-</td>
-        <td class="text-right">${dinero(otros)}</td>
-        <td class="text-right" style="background:#fff8e1;">${dinero(otrosEf)}</td>
+        <td class="text-right">${formatearPesos(otros)}</td>
+        <td class="text-right" style="background:#fff8e1;">${formatearPesos(otrosEf)}</td>
       </tr>` : '';
 
   // Totales de la tabla: unidades, brutas y descuentos suman los grupos; el neto es el total vendido.
@@ -545,10 +542,10 @@ function htmlVentasPorGrupo(datos, { letraGrande = false } = {}) {
           <tr>
             <td>Total</td>
             <td class="text-right">${sumar('unidades')}</td>
-            <td class="text-right">${dinero(sumar('ventas_brutas'))}</td>
-            <td class="text-right ${descTotal > 0 ? 'text-danger' : 'text-muted'}">${descTotal > 0 ? '-' + dinero(descTotal) : '-'}</td>
-            <td class="text-right">${dinero(datos.total)}</td>
-            <td class="text-right" style="background:#fff8e1;">${dinero(datos.total_efectivo)}</td>
+            <td class="text-right">${formatearPesos(sumar('ventas_brutas'))}</td>
+            <td class="text-right ${descTotal > 0 ? 'text-danger' : 'text-muted'}">${descTotal > 0 ? formatearPesos(-descTotal) : '-'}</td>
+            <td class="text-right">${formatearPesos(datos.total)}</td>
+            <td class="text-right" style="background:#fff8e1;">${formatearPesos(datos.total_efectivo)}</td>
           </tr>
         </tfoot>
       </table>
@@ -754,7 +751,7 @@ function dibujarReparto() {
 
   const puedeDividir = reservasCierre.length > filasReparto.length;
   cont.innerHTML = `
-    <div class="small font-weight-bold mb-1">Pasan a reserva: <span class="text-primary">$${formatearMoneda(d.salida)}</span></div>
+    <div class="small font-weight-bold mb-1">Pasan a reserva: <span class="text-primary">${formatearPesos(d.salida)}</span></div>
     ${filas}
     ${puedeDividir ? '<button type="button" class="btn btn-link btn-sm p-0 reparto-dividir">+ Repartir entre otra reserva</button>' : ''}
     <div class="small font-weight-bold mt-1" id="estado-reparto"></div>`;
@@ -778,8 +775,8 @@ function actualizarEstadoReparto() {
   } else {
     estado.className = 'small font-weight-bold mt-1 text-danger';
     estado.textContent = falta > 0
-      ? `Falta repartir $${formatearMoneda(falta)}.`
-      : `Te pasaste por $${formatearMoneda(Math.abs(falta))}.`;
+      ? `Falta repartir ${formatearPesos(falta)}.`
+      : `Te pasaste por ${formatearPesos(Math.abs(falta))}.`;
   }
 }
 
@@ -805,7 +802,7 @@ function validarReparto(salida) {
   }
   const suma = redondear2(reparto.reduce((acc, r) => acc + r.monto, 0));
   if (suma !== redondear2(salida)) {
-    return { error: `El reparto suma $${formatearMoneda(suma)} y tienen que ser $${formatearMoneda(salida)}.` };
+    return { error: `El reparto suma ${formatearPesos(suma)} y tienen que ser ${formatearPesos(salida)}.` };
   }
   return { reparto };
 }
@@ -911,11 +908,10 @@ function horaDeArqueo(momentoISO) {
   return d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONA_HORARIA_AR });
 }
 
-// Importe con signo: +$1.500,00 / -$500,00 / $0,00 (redondeado a centavos).
+// Importe con signo: +$ 1.500 / -$ 500 / $ 0 (redondeado a centavos; los centavos solo si los hay).
 function importeConSigno(n) {
   const v = Math.round(Number(n) * 100) / 100;
-  if (v === 0) return '$' + formatearMoneda(0);
-  return (v > 0 ? '+$' : '-$') + formatearMoneda(Math.abs(v));
+  return (v > 0 ? '+' : '') + formatearPesos(v);
 }
 
 // Texto con color para una diferencia (contado - esperado).
@@ -996,8 +992,8 @@ function htmlListaArqueos(arqueos, { permitirAnular = false } = {}) {
           ${!anulado && permitirAnular ? `<button type="button" class="btn btn-sm btn-outline-danger py-0" data-arqueo-anular="${a.id}" title="Anular este arqueo"><i class="fas fa-ban"></i> Anular</button>` : ''}
         </div>
         <div class="small" style="${anulado ? 'text-decoration: line-through;' : ''}">
-          Esperado <strong>$${formatearMoneda(a.efectivo_sistema)}</strong> ·
-          Contado <strong>$${formatearMoneda(a.efectivo_real)}</strong> ·
+          Esperado <strong>${formatearPesos(a.efectivo_sistema)}</strong> ·
+          Contado <strong>${formatearPesos(a.efectivo_real)}</strong> ·
           ${htmlDiferenciaArqueo(dif)}
         </div>
         ${lineaVariacion}
@@ -1059,10 +1055,10 @@ async function registrarArqueo() {
 
   // El esperado que se muestra es el de cuando se abrió la ventana; la base lo recalcula al registrar.
   const detalleDif = esperadoArqueo === null ? '' :
-    ` El sistema esperaba $${formatearMoneda(esperadoArqueo)}.`;
+    ` El sistema esperaba ${formatearPesos(esperadoArqueo)}.`;
   const ok = await confirmarAccion({
     titulo: 'Registrar arqueo',
-    mensaje: `Vas a registrar un arqueo con $${formatearMoneda(contado)} contados.${detalleDif} No cierra la caja ni mueve plata.`,
+    mensaje: `Vas a registrar un arqueo con ${formatearPesos(contado)} contados.${detalleDif} No cierra la caja ni mueve plata.`,
     textoConfirmar: 'Registrar arqueo'
   });
   if (!ok) return;
@@ -1084,7 +1080,7 @@ async function registrarArqueo() {
     // Lo que cuenta es lo que calculó la base.
     const dif = Number(data.diferencia);
     let mensaje = 'Arqueo registrado: ' + (dif === 0 ? 'sin diferencia'
-      : (dif > 0 ? `sobrante de $${formatearMoneda(dif)}` : `faltante de $${formatearMoneda(Math.abs(dif))}`));
+      : (dif > 0 ? `sobrante de ${formatearPesos(dif)}` : `faltante de ${formatearPesos(Math.abs(dif))}`));
     const variacion = data.variacion === null || data.variacion === undefined ? null : Number(data.variacion);
     if (variacion !== null && variacion !== 0) {
       mensaje += `. Cambió ${importeConSigno(variacion)} desde el arqueo anterior`;
@@ -1202,19 +1198,19 @@ export function inicializarCierreCaja() {
     let mensajeConfirmar = '¿Estás seguro de confirmar y cerrar la caja diaria?';
     let avisoQuedaTodo = '';   // se muestra aparte, en un recuadro amarillo (utils.confirmarAccion, parámetro `aviso`)
     if (efectivoQueda !== null) {
-      mensajeConfirmar += `\n\nQueda en caja para mañana: $${formatearMoneda(efectivoQueda)}`;
+      mensajeConfirmar += `\n\nQueda en caja para mañana: ${formatearPesos(efectivoQueda)}`;
       if (reparto) {
-        mensajeConfirmar += `\nPasa a reserva: $${formatearMoneda(d.salida)}`;
+        mensajeConfirmar += `\nPasa a reserva: ${formatearPesos(d.salida)}`;
         reparto.forEach(r => {
           const nombre = reservasCierre.find(x => x.id === r.id_cuenta)?.nombre || 'Reserva';
-          mensajeConfirmar += `\n  · ${nombre}: $${formatearMoneda(r.monto)}`;
+          mensajeConfirmar += `\n  · ${nombre}: ${formatearPesos(r.monto)}`;
         });
       }
     }
     // Hay reservas pero no se escribió "queda": todo lo contado queda en el cajón. Se dice antes de cerrar
     // para que no pase por olvido. No bloquea: con "Volver" se puede corregir.
     else if (bloqueVisible && efectivoReal > 0) {
-      avisoQuedaTodo = `Queda todo en la caja ($${formatearMoneda(efectivoReal)}). No pasa nada a las reservas.`;
+      avisoQuedaTodo = `Queda todo en la caja (${formatearPesos(efectivoReal)}). No pasa nada a las reservas.`;
     }
 
     // Se cierra el día que está en pantalla (el del resumen), no «hoy».
@@ -1225,7 +1221,7 @@ export function inicializarCierreCaja() {
     if (resumenCierreActual?.fecha !== fechaACerrar) return;   // cambiaron de día mientras tanto
     if (pendientes?.length) {
       const total = pendientes.reduce((s, x) => s + Number(x.neto), 0);
-      mensajeConfirmar += `\n\nATENCIÓN: hay ${pendientes.length} día(s) anteriores sin cerrar (${signoPesos(total)} en efectivo). `
+      mensajeConfirmar += `\n\nATENCIÓN: hay ${pendientes.length} día(s) anteriores sin cerrar (${formatearPesos(total)} en efectivo). `
         + 'Si cerrás igual, no van a entrar en el esperado y no vas a poder cerrarlos sin anular este cierre.';
     }
 
@@ -1268,10 +1264,10 @@ export function inicializarCierreCaja() {
       // "data" trae lo que calculó la base: la diferencia que cuenta es la del servidor.
       const dif = Number(data.diferencia);
       const textoDif = dif === 0 ? 'sin diferencia'
-        : (dif > 0 ? `sobrante de $${formatearMoneda(dif)}` : `faltante de $${formatearMoneda(Math.abs(dif))}`);
+        : (dif > 0 ? `sobrante de ${formatearPesos(dif)}` : `faltante de ${formatearPesos(Math.abs(dif))}`);
 
       const textoReparto = Number(data.efectivo_reparto) > 0
-        ? ` Pasaron $${formatearMoneda(data.efectivo_reparto)} a reserva.` : '';
+        ? ` Pasaron ${formatearPesos(data.efectivo_reparto)} a reserva.` : '';
       mostrarNotificacion(`¡Cierre de caja guardado con éxito! (${textoDif}).${textoReparto}`);
       actualizarIndicadorCaja();   // el encabezado pasa a "Caja cerrada"
       refrescarHistorialCierres();   // el historial (si ya estaba consultado) muestra el cierre nuevo
@@ -1415,9 +1411,9 @@ export async function cargarTablaHistorialCierres() {
           <td><span class="badge badge-secondary">#${c.id}</span></td>
           <td>${formatearFechaAR(c.fecha)}</td>
           <td><span class="badge ${badgeClass}">${esc(c.estado)}</span></td>
-          <td class="text-right">$${formatearMoneda(c.total_general)}</td>
-          <td class="text-right">$${formatearMoneda(c.efectivo_real)}</td>
-          <td class="text-right ${difClass} font-weight-bold">$${formatearMoneda(dif)}</td>
+          <td class="text-right">${formatearPesos(c.total_general)}</td>
+          <td class="text-right">${formatearPesos(c.efectivo_real)}</td>
+          <td class="text-right ${difClass} font-weight-bold">${formatearPesos(dif)}</td>
           <td class="text-right">
             <button class="btn btn-accion btn-accion-ver" data-action="ver-detalle-cierre" data-id="${c.id}">
               <i class="fas fa-eye"></i> Ver detalle
@@ -1511,7 +1507,7 @@ async function cargarRepartoDelCierre(idCierre, estadoCierre) {
       return;
     }
     const lineas = transferencias.map(t =>
-      `<div>&middot; ${esc(nombres[t.id_cuenta_destino] || 'Reserva')}: <strong>$${formatearMoneda(t.monto)}</strong></div>`).join('');
+      `<div>&middot; ${esc(nombres[t.id_cuenta_destino] || 'Reserva')}: <strong>${formatearPesos(t.monto)}</strong></div>`).join('');
     lugar.innerHTML = lineas + (estadoCierre === 'ANULADO'
       ? '<div class="font-italic">(cierre anulado: estos pasajes se anularon con él)</div>' : '');
   } catch (err) {
@@ -1565,11 +1561,11 @@ export function verDetalleCierre(idCierre) {
   const tieneQueda = cierre.efectivo_queda !== null && cierre.efectivo_queda !== undefined;
   const pasoAReservas = tieneQueda ? redondear2(Number(cierre.efectivo_real) - Number(cierre.efectivo_queda)) : 0;
   const bloqueEfectivoInicial = tieneQueda
-    ? `<small class="d-block"><strong>Efectivo al empezar el día:</strong> $${formatearMoneda(cierre.efectivo_inicial)}</small>` : '';
+    ? `<small class="d-block"><strong>Efectivo al empezar el día:</strong> ${formatearPesos(cierre.efectivo_inicial)}</small>` : '';
   const bloqueQueda = tieneQueda
-    ? `<small class="d-block"><strong>Quedó en caja para el día siguiente:</strong> $${formatearMoneda(cierre.efectivo_queda)}</small>`
+    ? `<small class="d-block"><strong>Quedó en caja para el día siguiente:</strong> ${formatearPesos(cierre.efectivo_queda)}</small>`
       + (pasoAReservas > 0
-          ? `<small class="d-block"><strong>Pasó a reservas:</strong> $${formatearMoneda(pasoAReservas)}</small>
+          ? `<small class="d-block"><strong>Pasó a reservas:</strong> ${formatearPesos(pasoAReservas)}</small>
              <div id="reparto-cierre-detalle" class="small text-muted ml-3">Cargando detalle del reparto...</div>`
           : '')
     : '';
@@ -1582,12 +1578,12 @@ export function verDetalleCierre(idCierre) {
       <div class="list-group-item py-2">
         <div class="d-flex justify-content-between align-items-center">
           <span><strong>${esc(d.TB_BMEDIO_PAGO?.nombre || 'Medio Pago')}</strong> (${d.cantidad_transacciones} op.)</span>
-          <span class="font-weight-bold">$${formatearMoneda(d.monto)}</span>
+          <span class="font-weight-bold">${formatearPesos(d.monto)}</span>
         </div>
         ${egresos > 0 ? `
           <div class="d-flex justify-content-between small text-muted">
-            <span>Egresos: <span class="text-danger">-$${formatearMoneda(egresos)}</span></span>
-            <span>Neto: <strong>$${formatearMoneda(d.saldo_neto)}</strong></span>
+            <span>Egresos: <span class="text-danger">${formatearPesos(-egresos)}</span></span>
+            <span>Neto: <strong>${formatearPesos(d.saldo_neto)}</strong></span>
           </div>` : ''}
       </div>`;
   });
@@ -1595,7 +1591,7 @@ export function verDetalleCierre(idCierre) {
   html += `
       <div class="list-group-item d-flex justify-content-between align-items-center bg-light py-2">
         <span><strong>TOTAL VENTAS:</strong></span>
-        <strong class="text-success">$${formatearMoneda(cierre.total_general)}</strong>
+        <strong class="text-success">${formatearPesos(cierre.total_general)}</strong>
       </div>
     </div>
 
@@ -1604,14 +1600,14 @@ export function verDetalleCierre(idCierre) {
     <div id="ventas-por-grupo-historial"></div>
 
     <div class="p-2 bg-light rounded mb-2 border">
-      <small class="d-block"><strong>Gastos y pagos en efectivo:</strong> $${formatearMoneda(cierre.gastos_efectivo)}</small>
-      <small class="d-block"><strong>Gastos y pagos por banco / otros:</strong> $${formatearMoneda(cierre.gastos_banco)}</small>
-      <small class="d-block"><strong>Retiros de efectivo:</strong> $${formatearMoneda(cierre.retiros_efectivo)}</small>
+      <small class="d-block"><strong>Gastos y pagos en efectivo:</strong> ${formatearPesos(cierre.gastos_efectivo)}</small>
+      <small class="d-block"><strong>Gastos y pagos por banco / otros:</strong> ${formatearPesos(cierre.gastos_banco)}</small>
+      <small class="d-block"><strong>Retiros de efectivo:</strong> ${formatearPesos(cierre.retiros_efectivo)}</small>
       ${bloqueEfectivoInicial}
-      <small class="d-block"><strong>Efectivo esperado:</strong> $${formatearMoneda(cierre.efectivo_sistema)}</small>
-      <small class="d-block"><strong>Efectivo contado:</strong> $${formatearMoneda(cierre.efectivo_real)}</small>
+      <small class="d-block"><strong>Efectivo esperado:</strong> ${formatearPesos(cierre.efectivo_sistema)}</small>
+      <small class="d-block"><strong>Efectivo contado:</strong> ${formatearPesos(cierre.efectivo_real)}</small>
       <small class="d-block"><strong>Diferencia caja:</strong>
-        <span class="${dif < 0 ? 'text-danger' : 'text-success'} font-weight-bold">$${formatearMoneda(dif)}</span></small>
+        <span class="${dif < 0 ? 'text-danger' : 'text-success'} font-weight-bold">${formatearPesos(dif)}</span></small>
       ${bloqueQueda}
       <small class="d-block text-muted" style="white-space: pre-line;"><strong>Observaciones:</strong> ${esc(cierre.observaciones) || 'Sin observaciones'}</small>
     </div>

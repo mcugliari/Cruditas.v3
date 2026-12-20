@@ -48,6 +48,20 @@ export async function permitirSalirDeListas() {
   return true;
 }
 
+// -----------------------------------------------------------------------------
+// Aviso del navegador al cerrar la pestaña, recargar o salir de la página con precios sin guardar.
+//   Complementa a permitirSalirDeListas (que cubre el cambio de pantalla DENTRO de la aplicación):
+//   usa el mismo criterio, hayCambiosSinGuardar(). Si no hay filas amarillas, no hace nada.
+//   El texto del cartel lo pone el navegador (no se puede personalizar) y algunos navegadores de
+//   celular lo ignoran. Se registra una sola vez: los módulos se cargan una única vez.
+//   Al guardar, o al descartar, la tabla se vuelve a cargar y las marcas desaparecen: el aviso se apaga solo.
+// -----------------------------------------------------------------------------
+window.addEventListener('beforeunload', (e) => {
+  if (!hayCambiosSinGuardar()) return;
+  e.preventDefault();
+  e.returnValue = '';   // algunos navegadores solo muestran el aviso si esto está definido
+});
+
 // Marca en amarillo (y con la etiqueta "Sin guardar") las filas cuyo precio se tocó.
 // Se registra UNA sola vez: la tabla se redibuja, pero el <tbody> es siempre el mismo.
 function iniciarMarcaCambios() {

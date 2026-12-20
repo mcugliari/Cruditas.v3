@@ -22,7 +22,8 @@
 
 import { supabaseAdmin } from './config.js';
 import {
-  mostrarNotificacion, esc, mensajeErrorBD, formatearPesos
+  mostrarNotificacion, esc, mensajeErrorBD, formatearPesos,
+  obtenerFechaActualISO, hayConexion, MENSAJE_SIN_CONEXION
 } from './utils.js';
 
 
@@ -61,6 +62,24 @@ function estiloMedio(m) {
 
 
 // -----------------------------------------------------------------------------
+// cajaDeHoyCerrada
+//   ¿La caja de HOY ya está cerrada? Con la caja cerrada la base rechaza todo pago (cobro o devolución): 'dia_cerrado'.
+//   Usa caja_cerrada (solo true/false, sirve para cualquier rol; la misma que usa el indicador del encabezado).
+//   Si la consulta falla (sin red, sesión vencida) devuelve false A PROPÓSITO: no se bloquea por una duda. Lo que
+//   falle de verdad lo maneja el flujo normal al guardar (la base igual rechaza el pago con la caja cerrada).
+// -----------------------------------------------------------------------------
+export async function cajaDeHoyCerrada() {
+  try {
+    const { data, error } = await supabaseAdmin.rpc('caja_cerrada', { p_fecha: obtenerFechaActualISO() });
+    if (error) return false;
+    return data === true;
+  } catch (err) {
+    return false;
+  }
+}
+
+
+// -----------------------------------------------------------------------------
 // abrirModalCobro
 //   Prepara y abre la ventana. Recibe un objeto "ctx":
 //     titulo      -> texto del encabezado (opcional; por defecto "Cobrar y Entregar")
@@ -80,6 +99,21 @@ function estiloMedio(m) {
 //                    (entregar solo cambia con permiteAnticipado; monto es lo que se cobra ahora: el total, salvo cobro parcial)
 // -----------------------------------------------------------------------------
 export async function abrirModalCobro(ctx) {
+  // Antes de abrir nada: sin red no se puede cobrar, y con la caja de hoy cerrada la base rechaza cualquier pago.
+  // Se avisa acá (y no recién al confirmar) para que la persona entienda por qué no puede cobrar.
+  // Cubre el POS, el listado de pedidos y las devoluciones, porque todos abren esta ventana.
+  if (!hayConexion()) {
+    mostrarNotificacion(MENSAJE_SIN_CONEXION, 'warning');
+    return;
+  }
+  if (await cajaDeHoyCerrada()) {
+    mostrarNotificacion(ctx.sinVuelto
+      ? 'La caja de hoy ya está cerrada, por eso no se puede devolver plata. Si hace falta, el Dueño tiene que anular el cierre de caja.'
+      : 'La caja de hoy ya está cerrada, por eso no se puede cobrar (los pedidos se pueden seguir tomando y preparando). Si hace falta cobrar, el Dueño tiene que anular el cierre de caja.',
+      'warning');
+    return;
+  }
+
   // Las dos consultas salen AL MISMO TIEMPO (Promise.all) y se espera a ambas.
   const [resMedios, resCuentas] = await Promise.all([
     supabaseAdmin.from('TB_BMEDIO_PAGO').select('id, nombre, es_efectivo').order('id', { ascending: true }),
