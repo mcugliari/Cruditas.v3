@@ -1,5 +1,6 @@
 import { supabaseAdmin } from './config.js';
 import { titularGrupo } from './precios.js';   // nombre visible del grupo en el renglón de descuento por docena
+import { formatearPesos } from './utils.js';   // formato único de importes ($ 43.000); utils.js no importa nada: sin riesgo de círculo
 
 // Escapa texto antes de insertarlo con innerHTML (evita inyección de HTML/JS).
 // nombre_referencia lo escribe un cliente anónimo desde la web.
@@ -44,11 +45,6 @@ export function imprimirComprobante(pedido, esComandaCocina = false, esModificad
     document.body.appendChild(ticketElem);
   }
 
-  const formatearMoneda = (val) => Number(val || 0).toLocaleString('es-AR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-
   const clienteNombre = pedido.nombre_referencia || pedido.TB_BCLIENTES?.nombre || 'Consumidor Final';
 
   // Línea "Pago:" del ticket: medios si ya se cobró; "resta $X" si el pago es parcial; "Sin cobrar" si no hay pagos.
@@ -56,7 +52,7 @@ export function imprimirComprobante(pedido, esComandaCocina = false, esModificad
   let textoPago = 'Sin cobrar';
   if (pago && Number(pago.pagado) > 0) {
     textoPago = pago.medios || 'Pagado';
-    if (Number(pago.saldo) > 0) textoPago += ` · resta $${formatearMoneda(pago.saldo)}`;
+    if (Number(pago.saldo) > 0) textoPago += ` · resta ${formatearPesos(pago.saldo)}`;
   }
   
   // Formatear hora de creación
@@ -93,7 +89,7 @@ export function imprimirComprobante(pedido, esComandaCocina = false, esModificad
         <div class="linea-item text-danger" style="color: #dc3545;">
           <span class="cant">${item.cantidad} doc.</span>
           <span class="nombre">${esc(item.grupo_descuento ? 'Desc. docena · ' + titularGrupo(item.grupo_descuento) : 'Descuento por Docena')}</span>
-          <span class="precio">-$${formatearMoneda(Math.abs(item.subTotal))}</span>
+          <span class="precio">${formatearPesos(-Math.abs(item.subTotal))}</span>
         </div>
       `;
     }
@@ -119,7 +115,7 @@ export function imprimirComprobante(pedido, esComandaCocina = false, esModificad
       <div class="linea-item">
         <span class="cant">${cantTexto}</span>
         <span class="nombre">${esc(nombreProd)}</span>
-        <span class="precio">$${formatearMoneda(item.subTotal)}</span>
+        <span class="precio">${formatearPesos(item.subTotal)}</span>
       </div>
     `;
   }).join('');
@@ -146,7 +142,7 @@ export function imprimirComprobante(pedido, esComandaCocina = false, esModificad
       ${!esComandaCocina ? `
         <div class="total-linea">
           <span>TOTAL:</span>
-          <strong>$${formatearMoneda(pedido.importe_total)}</strong>
+          <strong>${formatearPesos(pedido.importe_total)}</strong>
         </div>
         <hr class="dashed">
         <p class="pie-pagina">¡Muchas gracias por su compra!</p>

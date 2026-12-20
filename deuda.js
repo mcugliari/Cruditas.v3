@@ -24,7 +24,7 @@
 
 import { supabaseAdmin } from './config.js';
 import {
-  mostrarNotificacion, esc, mensajeErrorBD, formatearMoneda, formatearFechaAR
+  mostrarNotificacion, esc, mensajeErrorBD, formatearPesos, formatearFechaAR
 } from './utils.js';
 import { abrirModalPago } from './pagos.js';
 import { verDetalleCompraDesde } from './compras.js';
@@ -79,8 +79,8 @@ export function renderizarDeuda() {
   const deudaTotal = deudaCache.reduce((acc, d) => acc + Number(d.deuda_total || 0), 0);
   const deudaVencida = deudaCache.reduce((acc, d) => acc + Number(d.deuda_vencida || 0), 0);
 
-  document.getElementById('kpi-deuda-total').innerText = `$${formatearMoneda(deudaTotal)}`;
-  document.getElementById('kpi-deuda-vencida').innerText = `$${formatearMoneda(deudaVencida)}`;
+  document.getElementById('kpi-deuda-total').innerText = formatearPesos(deudaTotal);
+  document.getElementById('kpi-deuda-vencida').innerText = formatearPesos(deudaVencida);
   document.getElementById('kpi-deuda-proveedores').innerText = deudaCache.length;
 
   // ---- Filtro "solo con deuda vencida" ----
@@ -103,9 +103,9 @@ export function renderizarDeuda() {
     <tr>
       <td class="font-weight-bold">${esc(d.proveedor)}</td>
       <td class="text-center">${d.compras_pendientes}</td>
-      <td class="text-right font-weight-bold">$${formatearMoneda(d.deuda_total)}</td>
+      <td class="text-right font-weight-bold">${formatearPesos(d.deuda_total)}</td>
       <td class="text-right ${Number(d.deuda_vencida) > 0 ? 'text-danger font-weight-bold' : 'text-muted'}">
-        $${formatearMoneda(d.deuda_vencida)}
+        ${formatearPesos(d.deuda_vencida)}
       </td>
       <td class="text-center">${d.primer_vencimiento ? formatearFechaAR(d.primer_vencimiento) : '-'}</td>
       <td class="text-center">
@@ -158,7 +158,7 @@ export async function verDeudaProveedor(idProveedor) {
 
   document.getElementById('deuda-proveedor-titulo').innerText = proveedorAbierto.nombre;
   document.getElementById('deuda-proveedor-resumen').innerHTML =
-    `Deuda total: <strong class="text-danger">$${formatearMoneda(deudaTotal)}</strong> ` +
+    `Deuda total: <strong class="text-danger">${formatearPesos(deudaTotal)}</strong> ` +
     `en ${comprasDeudaCache.length} compra${comprasDeudaCache.length === 1 ? '' : 's'}`;
 
   document.getElementById('tabla-deuda-compras-body').innerHTML = comprasDeudaCache.map(c => `
@@ -168,8 +168,8 @@ export async function verDeudaProveedor(idProveedor) {
       <td>${esc(c.nro_comprobante) || '-'}</td>
       <td>${c.fecha_vencimiento ? formatearFechaAR(c.fecha_vencimiento) : '-'}
           ${c.vencida ? '<span class="badge badge-danger">Vencida</span>' : ''}</td>
-      <td class="text-right">$${formatearMoneda(c.total)}</td>
-      <td class="text-right font-weight-bold text-danger">$${formatearMoneda(c.saldo)}</td>
+      <td class="text-right">${formatearPesos(c.total)}</td>
+      <td class="text-right font-weight-bold text-danger">${formatearPesos(c.saldo)}</td>
       <td class="text-center text-nowrap">
         <button class="btn btn-accion btn-accion-ver mr-1" title="Ver insumos y pagos"
                 data-action="ver-compra-deuda" data-id="${c.id_compra}">
@@ -219,7 +219,7 @@ export function pagarCompraDeLaDeuda(idCompra) {
     saldo: Number(compra.saldo),
     titulo: `Pagar compra #${compra.id_compra}`,
     descripcion: `<strong>${esc(compra.proveedor)}</strong><br>
-                  Saldo de la compra: <strong class="text-danger">$${formatearMoneda(compra.saldo)}</strong>`,
+                  Saldo de la compra: <strong class="text-danger">${formatearPesos(compra.saldo)}</strong>`,
     modalAnterior: '#modal-deuda-proveedor',
     alCerrar: alCerrarPagoDesdeProveedor
   });
@@ -261,7 +261,7 @@ export function pagarDeudaProveedorAbierto() {
     saldo: deudaTotal,
     titulo: 'Pago a cuenta',
     descripcion: `<strong>${esc(proveedorAbierto.nombre)}</strong><br>
-                  Deuda total: <strong class="text-danger">$${formatearMoneda(deudaTotal)}</strong>`,
+                  Deuda total: <strong class="text-danger">${formatearPesos(deudaTotal)}</strong>`,
     modalAnterior: '#modal-deuda-proveedor',
     alCerrar: alCerrarPagoDesdeProveedor
   });
@@ -288,7 +288,7 @@ export function pagarDeudaProveedor(idProveedor) {
     saldo: Number(fila.deuda_total),
     titulo: 'Pago a cuenta',
     descripcion: `<strong>${esc(fila.proveedor)}</strong><br>
-                  Deuda total: <strong class="text-danger">$${formatearMoneda(fila.deuda_total)}</strong>`,
+                  Deuda total: <strong class="text-danger">${formatearPesos(fila.deuda_total)}</strong>`,
     modalAnterior: null,
     alCerrar: alCerrarPagoDesdePantalla
   });

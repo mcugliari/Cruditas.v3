@@ -29,7 +29,7 @@
 import { supabaseAdmin } from './config.js';
 import {
   mostrarNotificacion, esc, mensajeErrorBD, mensajeErrorFuncion,
-  formatearMoneda, obtenerFechaActualISO, llenarSelectCuentas
+  formatearPesos, obtenerFechaActualISO, llenarSelectCuentas
 } from './utils.js';
 import { cargarCompras } from './compras.js';
 
@@ -88,12 +88,13 @@ function actualizarTotal() {
   // .reduce() acumula un valor recorriendo la lista (ver compras.js).
   const total = lineas.reduce((acc, l) => acc + subtotalLinea(l), 0);
 
-  document.getElementById('compra-total').innerText = formatearMoneda(total);
+  // El signo $ ya viene dentro del número (formatearPesos): en index.html no hay un $ suelto al lado.
+  document.getElementById('compra-total').innerText = formatearPesos(total);
 
   // El campo "monto a pagar" muestra el total como pista ("placeholder").
   const inputMonto = document.getElementById('compra-pago-monto');
   if (inputMonto) {
-    inputMonto.placeholder = `Vacío = pagar el total ($${formatearMoneda(total)})`;
+    inputMonto.placeholder = `Vacío = pagar el total (${formatearPesos(total)})`;
   }
 }
 
@@ -132,7 +133,7 @@ function renderizarLineas() {
                min="0" step="0.01" placeholder="Precio unit." value="${esc(l.precio_unitario)}">
       </td>
       <td class="text-right font-weight-bold" style="width: 130px" data-subtotal="${i}">
-        $${formatearMoneda(subtotalLinea(l))}
+        ${formatearPesos(subtotalLinea(l))}
       </td>
       <td class="text-center" style="width: 120px">
         <button type="button" class="btn btn-accion btn-accion-peligro" title="Quitar línea"
@@ -167,7 +168,7 @@ export function alCambiarLinea(e) {
   // Buscamos la celda del subtotal de ESA fila y la actualizamos.
   // querySelector con [data-subtotal="2"] busca el elemento que tenga ese atributo.
   const celda = document.querySelector(`[data-subtotal="${i}"]`);
-  if (celda) celda.textContent = `$${formatearMoneda(subtotalLinea(lineas[i]))}`;
+  if (celda) celda.textContent = formatearPesos(subtotalLinea(lineas[i]));
 
   actualizarTotal();
 }
@@ -376,9 +377,9 @@ export async function guardarCompra(event) {
     // El total que cuenta es el que calculó el servidor.
     $('#modal-compra').modal('hide');
     const detallePago = data.id_egreso
-      ? ` Pagado $${formatearMoneda(data.pagado)}${data.saldo > 0 ? `, queda a pagar $${formatearMoneda(data.saldo)}` : ''}.`
+      ? ` Pagado ${formatearPesos(data.pagado)}${data.saldo > 0 ? `, queda a pagar ${formatearPesos(data.saldo)}` : ''}.`
       : ' Queda a pagar (compra a crédito).';
-    mostrarNotificacion(`Compra #${data.id_compra} por $${formatearMoneda(data.total)}.${detallePago}`);
+    mostrarNotificacion(`Compra #${data.id_compra} por ${formatearPesos(data.total)}.${detallePago}`);
 
     await cargarCompras();
   } catch (err) {

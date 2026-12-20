@@ -26,7 +26,7 @@
 import { supabaseAdmin } from './config.js';
 import {
   mostrarNotificacion, esc, mensajeErrorBD, mensajeErrorFuncion,
-  formatearMoneda, formatearFechaAR, obtenerFechaActualISO, sumarDiasISO, confirmarAccion
+  formatearPesos, formatearFechaAR, obtenerFechaActualISO, sumarDiasISO, confirmarAccion
 } from './utils.js';
 import { abrirModalPago, anularPago } from './pagos.js';
 
@@ -166,9 +166,9 @@ function renderizarCompras() {
 
     resumen.innerHTML = `
       <span class="mr-3"><strong>${validas.length}</strong> compras</span>
-      <span class="mr-3">Total: <strong>$${formatearMoneda(sumar('total'))}</strong></span>
-      <span class="mr-3">Pagado: <strong class="text-success">$${formatearMoneda(sumar('pagado'))}</strong></span>
-      <span>Saldo: <strong class="text-danger">$${formatearMoneda(sumar('saldo'))}</strong></span>
+      <span class="mr-3">Total: <strong>${formatearPesos(sumar('total'))}</strong></span>
+      <span class="mr-3">Pagado: <strong class="text-success">${formatearPesos(sumar('pagado'))}</strong></span>
+      <span>Saldo: <strong class="text-danger">${formatearPesos(sumar('saldo'))}</strong></span>
     `;
   }
 
@@ -183,9 +183,9 @@ function renderizarCompras() {
       <td>${formatearFechaAR(c.fecha)}</td>
       <td class="font-weight-bold">${esc(c.proveedor)}</td>
       <td>${esc(c.nro_comprobante) || '-'}</td>
-      <td class="text-right">$${formatearMoneda(c.total)}</td>
-      <td class="text-right text-success">$${formatearMoneda(c.pagado)}</td>
-      <td class="text-right font-weight-bold ${Number(c.saldo) > 0 ? 'text-danger' : ''}">$${formatearMoneda(c.saldo)}</td>
+      <td class="text-right">${formatearPesos(c.total)}</td>
+      <td class="text-right text-success">${formatearPesos(c.pagado)}</td>
+      <td class="text-right font-weight-bold ${Number(c.saldo) > 0 ? 'text-danger' : ''}">${formatearPesos(c.saldo)}</td>
       <td class="text-center">${badgeEstadoCompra(c)}</td>
       <td>
         <div class="acciones-fila">
@@ -222,7 +222,7 @@ export function pagarCompraDesdeLista(idCompra) {
     saldo: Number(compra.saldo),
     titulo: `Pagar compra #${compra.id_compra}`,
     descripcion: `<strong>${esc(compra.proveedor)}</strong><br>
-                  Saldo de la compra: <strong class="text-danger">$${formatearMoneda(compra.saldo)}</strong>`,
+                  Saldo de la compra: <strong class="text-danger">${formatearPesos(compra.saldo)}</strong>`,
     // No hay otra ventana abierta que cerrar o reabrir.
     modalAnterior: null,
     // Al cerrarse la ventana de pago: si se guardó algo, se refresca la lista.
@@ -317,7 +317,7 @@ export async function verDetalleCompra(idCompra) {
     <div class="row mt-1">
       <div class="col-md-6"><strong>Estado:</strong> ${badgeEstadoCompra(cabecera)}</div>
       <div class="col-md-3"><strong>Vence:</strong> ${cabecera.fecha_vencimiento ? formatearFechaAR(cabecera.fecha_vencimiento) : '-'}</div>
-      <div class="col-md-3"><strong>Saldo:</strong> <span class="${Number(cabecera.saldo) > 0 ? 'text-danger' : ''} font-weight-bold">$${formatearMoneda(cabecera.saldo)}</span></div>
+      <div class="col-md-3"><strong>Saldo:</strong> <span class="${Number(cabecera.saldo) > 0 ? 'text-danger' : ''} font-weight-bold">${formatearPesos(cabecera.saldo)}</span></div>
     </div>
     ${extra.observaciones ? `<div class="mt-2"><strong>Observaciones:</strong> ${esc(extra.observaciones)}</div>` : ''}
     ${extra.motivo_anulacion ? `<div class="mt-2 text-danger"><strong>Motivo de anulación:</strong> ${esc(extra.motivo_anulacion)}</div>` : ''}
@@ -331,10 +331,10 @@ export async function verDetalleCompra(idCompra) {
         <tr>
           <td>${esc(l.TB_BINSUMOS?.nombre)}</td>
           <td class="text-center">${Number(l.cantidad)} ${esc(l.TB_BINSUMOS?.unidad_medida)}</td>
-          <td class="text-right">$${formatearMoneda(l.precio_unitario)}</td>
-          <td class="text-right font-weight-bold">$${formatearMoneda(l.subtotal)}</td>
+          <td class="text-right">${formatearPesos(l.precio_unitario)}</td>
+          <td class="text-right font-weight-bold">${formatearPesos(l.subtotal)}</td>
         </tr>`).join('');
-  document.getElementById('detalle-compra-total').innerText = `$${formatearMoneda(cabecera.total)}`;
+  document.getElementById('detalle-compra-total').innerText = formatearPesos(cabecera.total);
 
   // ---- Pagos ----
   document.getElementById('tabla-detalle-compra-pagos').innerHTML = pagos.length === 0
@@ -344,7 +344,7 @@ export async function verDetalleCompra(idCompra) {
           <td>${formatearFechaAR(p.fecha)}</td>
           <td>${esc(p.TB_BMEDIO_PAGO?.nombre)}${(p.TB_BCUENTAS?.nombre && !p.TB_BMEDIO_PAGO?.es_efectivo)
             ? `<div class="small text-muted">${esc(p.TB_BCUENTAS.nombre)}</div>` : ''}</td>
-          <td class="text-right font-weight-bold">$${formatearMoneda(p.monto)}</td>
+          <td class="text-right font-weight-bold">${formatearPesos(p.monto)}</td>
           <td class="text-center">${p.estado === 'ANULADO'
             ? `<span class="badge badge-secondary" title="${esc(p.motivo_anulacion)}">Anulado</span>`
             : '<span class="badge badge-success">Activo</span>'}</td>
@@ -428,7 +428,7 @@ export function pagarCompraAbierta() {
     saldo: Number(compra.saldo),
     titulo: `Pagar compra #${compra.id_compra}`,
     descripcion: `<strong>${esc(compra.proveedor)}</strong><br>
-                  Saldo de la compra: <strong class="text-danger">$${formatearMoneda(compra.saldo)}</strong>`,
+                  Saldo de la compra: <strong class="text-danger">${formatearPesos(compra.saldo)}</strong>`,
     // El detalle se cierra para dar lugar a la ventana de pago...
     modalAnterior: '#modal-detalle-compra',
     // ...y este CALLBACK se ejecuta cuando la ventana de pago se cierra (ver pagos.js):

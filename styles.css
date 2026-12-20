@@ -1034,6 +1034,9 @@ body, button, input, select, textarea, .select2-container, .select2-dropdown {
 }
 :is(#sec-compras, #modal-detalle-compra) .table thead.bg-light, :is(#sec-compras, #modal-detalle-compra) .table .thead-light th { background: transparent !important; }
 :is(#sec-compras, #modal-detalle-compra) .table td { padding: .75rem 1rem; vertical-align: middle; border-top: 1px solid #eef0f3; }
+/* Renglón «Total» del detalle de compra: es el único pie de tabla armado con <th> (los demás usan <td>), así que no recibía
+   el relleno de arriba y quedaba ~12 px corrido a la derecha de las columnas. Mismo relleno horizontal que las celdas de datos. */
+:is(#sec-compras, #modal-detalle-compra) .table tfoot th { padding: .75rem 1rem; vertical-align: middle; }
 #sec-compras .table td:last-child { white-space: nowrap; }
 :is(#sec-compras, #modal-detalle-compra) .table-striped tbody tr:nth-of-type(odd) { background-color: transparent; }
 #sec-compras .table-hover tbody tr:hover { background-color: rgba(233, 184, 63, .10) !important; }

@@ -31,7 +31,7 @@
 import { supabaseAdmin } from './config.js';
 import { cargarSaldosCuentas } from './roles.js';   // saldo de cada cuenta (solo Encargado y Dueño)
 import {
-  mostrarNotificacion, esc, mensajeErrorBD, mensajeErrorFuncion, formatearMoneda, llenarSelectCuentas, confirmarAccion
+  mostrarNotificacion, esc, mensajeErrorBD, mensajeErrorFuncion, formatearPesos, llenarSelectCuentas, confirmarAccion
 } from './utils.js';
 
 
@@ -142,7 +142,8 @@ export async function abrirModalPago(ctx) {
   // El monto propone pagar todo el saldo; el usuario puede bajarlo para un pago parcial.
   const inputMonto = document.getElementById('pago-monto');
   inputMonto.value = ctx.saldo;
-  inputMonto.max = ctx.saldo;           // el navegador avisa si se pasa del saldo
+  // Sin atributo "max" a propósito: con él, el navegador frena el envío y muestra su propio cartel
+  // (sin formato de pesos) antes de que corra el control de guardarPago, que sí muestra el importe como $ 43.000.
   document.getElementById('pago-observaciones').value = '';
 
   document.getElementById('pago-ayuda').innerText = ctx.modo === 'proveedor'
@@ -194,7 +195,7 @@ export async function guardarPago(event) {
   }
   // Este control es para avisar rápido; la base vuelve a validar el saldo.
   if (monto > Number(contexto.saldo) + 0.005) {
-    mostrarNotificacion(`El monto supera lo que se debe ($${formatearMoneda(contexto.saldo)}).`, 'warning');
+    mostrarNotificacion(`El monto supera lo que se debe (${formatearPesos(contexto.saldo)}).`, 'warning');
     return;
   }
 
@@ -229,12 +230,12 @@ export async function guardarPago(event) {
 
     // Mensaje de éxito según lo que devolvió la función.
     if (contexto.modo === 'compra') {
-      mostrarNotificacion(`Pago registrado. Saldo de la compra: $${formatearMoneda(data.saldo)}.`);
+      mostrarNotificacion(`Pago registrado. Saldo de la compra: ${formatearPesos(data.saldo)}.`);
     } else {
       const cantidad = (data.pagos || []).length;
       mostrarNotificacion(
-        `Pago de $${formatearMoneda(data.aplicado)} aplicado a ${cantidad} compra${cantidad === 1 ? '' : 's'}. ` +
-        `Deuda restante: $${formatearMoneda(data.deuda_restante)}.`
+        `Pago de ${formatearPesos(data.aplicado)} aplicado a ${cantidad} compra${cantidad === 1 ? '' : 's'}. ` +
+        `Deuda restante: ${formatearPesos(data.deuda_restante)}.`
       );
     }
 

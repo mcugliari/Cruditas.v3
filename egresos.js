@@ -31,7 +31,7 @@
 import { supabaseAdmin } from './config.js';
 import {
   mostrarNotificacion, esc, mensajeErrorBD, mensajeErrorFuncion,
-  formatearMoneda, formatearFechaAR, obtenerFechaActualISO, llenarSelectCuentas
+  formatearPesos, formatearFechaAR, obtenerFechaActualISO, llenarSelectCuentas
 } from './utils.js';
 import { anularPago } from './pagos.js';
 import { puedeAlMenos, cargarSaldosCuentas } from './roles.js';   // el rol decide si se puede anular un retiro
@@ -155,11 +155,11 @@ function renderizarEgresos() {
     const efectivo = sumar(e => e.TB_BMEDIO_PAGO?.es_efectivo);
 
     resumen.innerHTML = `
-      <span class="mr-3">Gastos: <strong>$${formatearMoneda(gastos)}</strong></span>
-      <span class="mr-3">Pagos a proveedores: <strong>$${formatearMoneda(pagos)}</strong></span>
-      <span class="mr-3">Retiros: <strong>$${formatearMoneda(retiros)}</strong></span>
-      <span class="mr-3">Total: <strong class="text-danger">$${formatearMoneda(total)}</strong></span>
-      <span>(en efectivo: <strong>$${formatearMoneda(efectivo)}</strong>)</span>
+      <span class="mr-3">Gastos: <strong>${formatearPesos(gastos)}</strong></span>
+      <span class="mr-3">Pagos a proveedores: <strong>${formatearPesos(pagos)}</strong></span>
+      <span class="mr-3">Retiros: <strong>${formatearPesos(retiros)}</strong></span>
+      <span class="mr-3">Total: <strong class="text-danger">${formatearPesos(total)}</strong></span>
+      <span>(en efectivo: <strong>${formatearPesos(efectivo)}</strong>)</span>
     `;
   }
 
@@ -211,7 +211,7 @@ function renderizarEgresos() {
         <td>${detalle}${observaciones}${motivo}</td>
         <td>${esc(e.TB_BCATEGORIAS_EGRESO?.nombre) || '-'}</td>
         <td>${esc(e.TB_BMEDIO_PAGO?.nombre)}${cuenta}</td>
-        <td class="text-right font-weight-bold">$${formatearMoneda(e.monto)}</td>
+        <td class="text-right font-weight-bold">${formatearPesos(e.monto)}</td>
         <td class="text-center">${anulado
           ? '<span class="badge badge-secondary">Anulado</span>'
           : '<span class="badge badge-success">Activo</span>'}</td>
@@ -292,7 +292,7 @@ export async function abrirModalEgreso(tipo) {
   document.getElementById('egreso-grupo-origen').classList.toggle('d-none', !hayReservas);
   // El cajón va con valor vacío: la base lo usa solo cuando no llega cuenta.
   document.getElementById('egreso-origen').innerHTML = origenesRetiro.map(o => {
-    const saldo = saldosEgreso && saldosEgreso[o.id] !== undefined ? ` — $${formatearMoneda(saldosEgreso[o.id])}` : '';
+    const saldo = saldosEgreso && saldosEgreso[o.id] !== undefined ? ` — ${formatearPesos(saldosEgreso[o.id])}` : '';
     return `<option value="${o.es_caja_operativa ? '' : o.id}">${esc(o.nombre)} (${o.es_caja_operativa ? 'cajón' : 'reserva'})${saldo}</option>`;
   }).join('');
 
