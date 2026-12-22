@@ -33,6 +33,7 @@ import { inicializarReporteCompras } from './reporteCompras.js';
 import './categorias.js';
 import './menuMas.js';   // botón "Más" de las tablas (Pedidos y Cuentas): abre / ubica / cierra el menú
 import { inicializarPreferencias } from './preferencias.js';
+import './ecoImporte.js';   // lectura "$ 137.000" dentro de los campos de plata
 
 // FUNCION DE NAVEGACIÓN
 export async function navegarA(seccionId, elementoMenu) {

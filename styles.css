@@ -1929,6 +1929,7 @@ body, button, input, select, textarea, .select2-container, .select2-dropdown {
   box-shadow: 0 10px 28px rgba(8, 13, 24, .38);
 }
 .aviso-accion--peligro { background: #7f1d1d; }
+.aviso-accion--borrador { background: #0f4c4c; }   /* pedido recuperado: distinto de "Deshacer" */
 .aviso-accion-texto { flex: 1 1 auto; min-width: 0; font-size: 1rem; font-weight: 600; line-height: 1.3; }
 .aviso-accion-btn {
   flex: 0 0 auto; min-width: 96px; min-height: 44px; padding: 0 18px;
@@ -1989,3 +1990,6 @@ body, button, input, select, textarea, .select2-container, .select2-dropdown {
 /* POS: un renglón de descuento por grupo (solo con dos o más grupos). PARA REVERTIR: borrar este bloque. */
 #sec-pedidos .pos-desglose > .pos-desglose-grupo dt { padding-left: 14px; font-size: 15px; }
 #sec-pedidos .pos-desglose > .pos-desglose-grupo dd { font-size: 15px; }
+
+/* Cierre: casilleros del reparto a reservas más grandes, a la par de la lectura "$ 15.500" de ecoImporte.js */
+input.reparto-monto.form-control { font-size: 17px !important; height: 42px; }

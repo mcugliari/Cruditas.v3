@@ -496,7 +496,11 @@ function nombreGrupo(grupo) {
 function htmlVentasPorGrupo(datos, { letraGrande = false } = {}) {
   const chica = letraGrande ? '' : 'small';
   const estilo = letraGrande ? 'style="font-size: 0.95rem;"' : '';
-  const grupos = datos.grupos || [];
+  // Siempre en el mismo orden: alfabético y el grupo "OTROS" al final. Se ordena al mostrar (sobre una copia),
+  // así vale también para los repartos ya guardados en los cierres, sin modificarlos.
+  const esOtros = g => String(g.grupo).trim().toUpperCase() === 'OTROS' ? 1 : 0;
+  const grupos = [...(datos.grupos || [])].sort((a, b) =>
+    esOtros(a) - esOtros(b) || String(a.grupo).localeCompare(String(b.grupo), 'es', { sensitivity: 'base' }));
 
   const filas = grupos.map(g => {
     const desc = Number(g.descuento_docena);

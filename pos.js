@@ -1337,10 +1337,12 @@ async function recuperarBorradorPedido() {
     mostrarAvisoConAccion({
       mensaje: `Recuperamos el pedido que estabas armando (${unidades} ${unidades === 1 ? 'unidad' : 'unidades'}).` +
                (claveOperacion ? ' Había un envío sin confirmar: podés volver a tocar el botón, si ya se había guardado no se duplica.' : ''),
-      textoAccion: 'Descartar',
-      duracionMs: 20000,
+      // Con un envío sin confirmar no se ofrece "Descartar" (el pedido quizás ya se guardó) y el aviso
+      // queda fijo hasta que se toque "Entendido". Sin envío pendiente, dura 20 s y se puede descartar.
+      textoAccion: claveOperacion ? 'Entendido' : 'Descartar',
+      duracionMs: claveOperacion ? 0 : 20000,
       tipo: 'borrador',
-      alAccionar: descartarBorradorRecuperado
+      alAccionar: claveOperacion ? null : descartarBorradorRecuperado
     });
   } catch (e) {
     console.error('No se pudo recuperar el borrador del pedido:', e);
