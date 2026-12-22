@@ -267,6 +267,8 @@ const MENSAJES_FUNCIONES = {
   lista_invalida:       'La lista de precios no existe.',
   referencia_requerida: 'Indicá un nombre o referencia. Solo podés omitirlo si cobrás todo y entregás en el momento.',
   producto_invalido:    'Algún producto no existe, no tiene precio en la lista elegida o la cantidad no es válida.',
+  // Link con token del formulario público (crear_pedido_cliente). El link normal no usa token.
+  link_invalido:        'Este link para pedir ya no es válido (venció o ya se usó). Entrá desde el link habitual del local o pedinos uno nuevo.',
   pedido_inexistente:   'El pedido no existe.',
   pedido_no_editable:   'Este pedido ya no se puede editar: solo se editan los pedidos en preparación o listos que todavía no tengan pagos.',
   // Pagos de pedidos (scripts 49 y 50)

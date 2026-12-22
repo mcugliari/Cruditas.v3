@@ -838,16 +838,17 @@ export function actualizarResumenCarrito() {
   // Desglose (solo si hay descuento): primero el Subtotal, después el Descuento, y recién abajo el total.
   poner('subtotal-pedido', formatearPesos(subtotalSinDescuento));
   poner('monto-descuento', formatearPesos(-descuentoTotal));
-  // Con un solo grupo: "(2 doc.)". Con varios, el texto va corto para que entre en el panel: "(2 doc. · 2 grupos)", y el
-  // detalle por grupo queda en el title del elemento ("1 doc. Empanadas: -$ 1.000 · 1 doc. Pizzas: -$ 5.000"); el desglose
-  // completo se ve en el detalle del pedido guardado.
-  poner('detalle-descuento', descuentos.length > 1
-    ? `(${docenasCompletas} doc. · ${descuentos.length} grupos)`
-    : `(${docenasCompletas} doc.)`);
-  const elDetalleDesc = document.getElementById('detalle-descuento');
-  if (elDetalleDesc) {
-    if (descuentos.length > 1) elDetalleDesc.title = descuentos.map(d => `${d.docenas} doc. ${titularGrupo(d.grupo)}: ${formatearPesos(-d.descuento)}`).join(' · ');
-    else elDetalleDesc.removeAttribute('title');
+  poner('detalle-descuento', `(${docenasCompletas} doc.)`);
+  // Con dos o más grupos, debajo va un renglón por grupo (con uno solo el renglón de arriba ya lo dice todo).
+  // Se borran los del dibujo anterior antes de volver a armarlos.
+  const dl = document.getElementById('pos-desglose');
+  dl?.querySelectorAll('.pos-desglose-grupo').forEach(el => el.remove());
+  if (descuentos.length > 1) {
+    dl?.insertAdjacentHTML('beforeend', descuentos.map(d => `
+      <div class="pos-desglose-desc pos-desglose-grupo">
+        <dt>${esc(titularGrupo(d.grupo))} · ${d.docenas} doc.</dt>
+        <dd>${formatearPesos(-d.descuento)}</dd>
+      </div>`).join(''));
   }
   document.getElementById('pos-desglose')?.classList.toggle('d-none', descuentoTotal <= 0);
   poner('monto-total-pedido', textoTotal);

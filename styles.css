@@ -1152,8 +1152,14 @@ body, button, input, select, textarea, .select2-container, .select2-dropdown {
 #sec-listas tr.fila-modificada { background-color: #fff8e3; }
 #sec-listas tr.fila-modificada td:first-child::after {
   content: "Sin guardar"; margin-left: .6rem; padding: .2em .7em; border-radius: 999px;
-  background: #fff0c9; color: #7a5200; font-size: .75rem; font-weight: 700;
+  background: #fff0c9; color: #7a5200; font-size: .75rem; font-weight: 700; white-space: nowrap;
 }
+
+/* Listas: casilleros con lugar para el precio completo y menos relleno a los costados */
+#sec-listas .table input[type="number"] { min-width: 6.25rem; padding-left: .4rem; padding-right: .4rem; }
+#sec-listas .table td:not(:first-child) { padding-left: .4rem; padding-right: .4rem; }
+/* En excepciones la etiqueta va en su propio renglón, alineada con el nombre del producto */
+#tabla-precios-productos-body tr.fila-modificada td:first-child::after { display: block; width: max-content; margin: .3rem 0 0; }
 
 
 /* =============================================================================
@@ -1979,3 +1985,7 @@ body, button, input, select, textarea, .select2-container, .select2-dropdown {
 /* Cobro parcial: texto de ayuda bajo el campo "Monto a cobrar ahora" (cobro.js) */
 .cobro-monto-ayuda { margin-top: 6px; font-size: .88rem; color: #5b6878; min-height: 1.2em; }
 .cobro-monto-ayuda.text-warning-dark { color: #8a5a00; font-weight: 600; }
+
+/* POS: un renglón de descuento por grupo (solo con dos o más grupos). PARA REVERTIR: borrar este bloque. */
+#sec-pedidos .pos-desglose > .pos-desglose-grupo dt { padding-left: 14px; font-size: 15px; }
+#sec-pedidos .pos-desglose > .pos-desglose-grupo dd { font-size: 15px; }
