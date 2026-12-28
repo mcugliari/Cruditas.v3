@@ -591,7 +591,7 @@
           <div class="row mb-2 align-items-center">
             <div class="col-sm-6"><h1 class="m-0 font-weight-bold text-dark"><i class="fas fa-boxes mr-2 text-warning"></i>Gestión de Productos</h1></div>
             <div class="col-sm-6 acciones-encabezado">
-              <button class="btn btn-outline-dark font-weight-bold" id="btn-categorias-productos" title="Crear categorías y definir sus grupos"><i class="fas fa-tags mr-1"></i> Categorías</button>
+              <button class="btn btn-outline-dark font-weight-bold" id="btn-categorias-productos" title="Categorías, secciones del menú y unidades de negocio"><i class="fas fa-tags mr-1"></i> Categorías</button>
               <button class="btn btn-warning font-weight-bold" id="btn-nuevo-producto"><i class="fas fa-plus mr-1"></i> Nuevo Producto</button>
             </div>
           </div>
@@ -1357,7 +1357,7 @@
               </table>
             </div>
             <p class="small text-muted mt-2 mb-0 d-none" id="nota-resumen-descuento"></p>
-            <p class="small text-muted mt-1 mb-0 d-none" id="nota-resumen-docenas">Las docenas del total suman solo los grupos en los que todos los productos permiten docena.</p>
+            <p class="small text-muted mt-1 mb-0 d-none" id="nota-resumen-docenas">Las docenas del total suman solo las unidades de negocio en las que todos los productos permiten docena.</p>
             <p class="small text-warning-dark mt-1 mb-0 d-none" id="nota-resumen-impagos" style="color: #b45309;"></p>
             </div>
 
@@ -1388,7 +1388,7 @@
                 </table>
               </div>
               <p class="small text-muted mt-2 mb-0">Cuenta cada pedido el día en que pasó a Entregado, aunque todavía no se haya cobrado. No incluye pedidos anulados. Son las unidades del pedido, sin proporciones de cobro.</p>
-              <p class="small text-muted mt-1 mb-0 d-none" id="nota-entregado-docenas">Las docenas del total suman solo los grupos en los que todos los productos permiten docena.</p>
+              <p class="small text-muted mt-1 mb-0 d-none" id="nota-entregado-docenas">Las docenas del total suman solo las unidades de negocio en las que todos los productos permiten docena.</p>
             </div>
           </div>
         </div>
@@ -1439,11 +1439,11 @@
                   <option value="mes">Mes</option>
                 </select>
               </div>
-              <!-- Grupo (script 69): la lista la llena reporteVentasPeriodo.js con grupos_recuento() -->
+              <!-- Grupo (script 69): la lista la llena reporteVentasPeriodo.js con listar_unidades_negocio() -->
               <div class="col-md-2 col-sm-6 mb-2 mb-md-0 d-none" id="grupo-per-grupo">
-                <label for="filtro-per-grupo" class="small font-weight-bold mb-1">Grupo:</label>
+                <label for="filtro-per-grupo" class="small font-weight-bold mb-1">Unidad de negocio:</label>
                 <select id="filtro-per-grupo" class="form-control form-control-sm">
-                  <option value="" selected>Todos los grupos</option>
+                  <option value="" selected>Todas las unidades</option>
                 </select>
               </div>
               <div class="col-md-2 col-sm-4">
@@ -1540,7 +1540,7 @@
                 </table>
               </div>
               <p class="small text-muted mt-2 mb-0">Plata cobrada: cuenta cada cobro o devolución el día en que se registró el pago, no el de la entrega; los traspasos no se incluyen. «Pedidos» son los pedidos con al menos un cobro en ese período (sin los anulados) y el ticket promedio es el neto dividido por esos pedidos. Un pedido cobrado en dos períodos (seña y saldo) se cuenta en cada uno, pero una sola vez en el total del rango. Las semanas van de lunes a domingo y las que quedan cortadas por el rango muestran solo las fechas incluidas.</p>
-              <p class="small text-muted mt-2 mb-0 d-none" id="nota-pp-grupo">Con un grupo elegido solo cuenta la parte de cada pago que corresponde a los productos de ese grupo: cada pago se reparte entre las líneas del pedido en proporción a lo cobrado y el descuento por docena va al grupo de los productos con docena del pedido. «Pedidos» son los que tienen productos de ese grupo: un pedido con varios grupos cuenta en cada uno. El neto del grupo incluye los traspasos de pagos entre pedidos (columna «Traspasos» cuando los hay): si un cliente cambia un pedido de empanadas por uno de pizzas, la plata pasa de un grupo al otro.</p>
+              <p class="small text-muted mt-2 mb-0 d-none" id="nota-pp-grupo">Con una unidad de negocio elegida solo cuenta la parte de cada pago que corresponde a los productos de esa unidad: cada pago se reparte entre las líneas del pedido en proporción a lo cobrado y el descuento por docena va a su propia unidad de negocio. «Pedidos» son los que tienen productos de esa unidad: un pedido con varias unidades cuenta en cada una. El neto de la unidad incluye los traspasos de pagos entre pedidos (columna «Traspasos» cuando los hay): si un cliente cambia un pedido de empanadas por uno de pizzas, la plata pasa de un grupo al otro.</p>
               <!-- Resumen por grupo (con «Todos los grupos»): lo dibuja reporteVentasPeriodo.js -->
               <!-- Comparativo por grupo y período (con «Todos los grupos»): una columna por grupo; lo dibuja reporteVentasPeriodo.js -->
               <div id="comparativo-grupos-cobrado" class="mt-3"></div>
@@ -1575,7 +1575,7 @@
                   </table>
                 </div>
                 <p class="small text-muted mt-2 mb-0">Cantidades, sin importes: cuenta cada pedido el día en que pasó a «Entregado», aunque todavía no se haya cobrado. No incluye pedidos anulados ni el descuento por docena. Las unidades son las del pedido, enteras. Las docenas son las unidades de los productos que permiten docena divididas por 12. Un pedido sin registro de entrega en su historial no aparece. Las semanas van de lunes a domingo y las que quedan cortadas por el rango muestran solo las fechas incluidas.</p>
-                <p class="small text-muted mt-2 mb-0 d-none" id="nota-ee-grupo">Con un grupo elegido solo se cuentan las unidades de ese grupo, y «Pedidos entregados» son los que tienen productos de ese grupo: un pedido con varios grupos cuenta en cada uno.</p>
+                <p class="small text-muted mt-2 mb-0 d-none" id="nota-ee-grupo">Con una unidad de negocio elegida solo se cuentan sus productos, y «Pedidos entregados» son los que tienen productos de esa unidad: un pedido con varias unidades cuenta en cada una.</p>
                 <!-- Resumen por grupo (con «Todos los grupos»): lo dibuja reporteVentasPeriodo.js -->
                 <!-- Comparativo por grupo y período (con «Todos los grupos»): una columna por grupo; lo dibuja reporteVentasPeriodo.js -->
                 <div id="comparativo-grupos-entregado" class="mt-3"></div>
@@ -2522,41 +2522,44 @@
           <form id="form-categoria-producto" class="form-row align-items-end mb-1">
             <input type="hidden" id="catprod-id">
             <div class="col-md-4 mb-2">
-              <label class="small font-weight-bold mb-1" for="catprod-nombre" id="catprod-label">Nueva categoría</label>
-              <input type="text" class="form-control form-control-sm" id="catprod-nombre" maxlength="80" required>
+              <label class="font-weight-bold mb-1" for="catprod-nombre" id="catprod-label">Nueva categoría</label>
+              <input type="text" class="form-control" id="catprod-nombre" maxlength="80" required>
             </div>
             <div class="col-md-3 mb-2">
-              <label class="small font-weight-bold mb-1" for="catprod-grupo">Sección</label>
-              <input type="text" class="form-control form-control-sm" id="catprod-grupo" maxlength="50" list="catprod-sugerencias" autocomplete="off" required>
+              <label class="font-weight-bold mb-1" for="catprod-seccion">Sección del menú</label>
+              <select class="form-control" id="catprod-seccion" required></select>
             </div>
             <div class="col-md-3 mb-2">
-              <label class="small font-weight-bold mb-1" for="catprod-grupo-caja">Grupo de ventas <span class="text-muted font-weight-normal">(opcional)</span></label>
-              <input type="text" class="form-control form-control-sm" id="catprod-grupo-caja" maxlength="50" list="catprod-sugerencias" autocomplete="off">
+              <label class="font-weight-bold mb-1" for="catprod-unidad">Unidad de negocio</label>
+              <select class="form-control" id="catprod-unidad" required></select>
             </div>
             <div class="col-md-2 mb-2">
-              <button type="submit" class="btn btn-sm btn-warning btn-block font-weight-bold" id="btn-guardar-catprod">Agregar</button>
+              <button type="submit" class="btn btn-warning btn-block font-weight-bold" id="btn-guardar-catprod">Agregar</button>
             </div>
-            <datalist id="catprod-sugerencias"></datalist>
             <div class="col-12 mb-2 d-none" id="catprod-cancelar-wrap">
-              <button type="button" class="btn btn-link btn-sm p-0" id="btn-cancelar-edicion-catprod">Cancelar edición</button>
+              <button type="button" class="btn btn-link p-0" id="btn-cancelar-edicion-catprod">Cancelar edición</button>
             </div>
           </form>
-          <small class="form-text text-muted mb-3">
-            La <strong>sección</strong> es dónde aparece la categoría al tomar el pedido (en el POS y en el formulario web). El
-            <strong>grupo de ventas</strong> es cómo se suman sus ventas: junta categorías en una sola fila de totales en
-            "Ventas por grupo" del cierre de caja, en Ventas por Período y en las tarjetas de Ventas por Producto. Por ejemplo, las
-            canastitas pueden tener su propia sección y sumar en el grupo EMPANADAS. Si lo dejás vacío, el grupo es igual a la sección.
-            Escribilo siempre igual (por ejemplo, EMPANADAS en plural): si lo escribís distinto, se separa en dos grupos.
-          </small>
+          <p class="text-muted mb-3">
+            La <strong>sección del menú</strong> es dónde aparece la categoría al tomar el pedido (en el POS y en el formulario web).
+            La <strong>unidad de negocio</strong> es cómo se suman sus ventas y dentro de qué se arman las docenas. Una categoría
+            con ventas no puede cambiar de unidad de negocio.
+          </p>
           <div class="table-responsive">
             <table class="table table-sm table-hover mb-0">
               <thead class="bg-light">
-                <tr><th>Categoría</th><th>Sección</th><th>Grupo de ventas</th><th class="text-center" style="width: 110px">Acciones</th></tr>
+                <tr><th>Categoría</th><th>Sección del menú</th><th>Unidad de negocio</th><th class="text-center" style="width: 110px">Acciones</th></tr>
               </thead>
               <tbody id="tabla-catprod-body">
                 <tr><td colspan="4" class="text-center py-3">Cargando...</td></tr>
               </tbody>
             </table>
+          </div>
+          <hr>
+          <!-- Alta y cambio de nombre de secciones y unidades: lo dibuja categoriasProductos.js -->
+          <div class="row">
+            <div class="col-md-6" id="catprod-maestro-seccion"></div>
+            <div class="col-md-6" id="catprod-maestro-unidad"></div>
           </div>
         </div>
         <div class="modal-footer">

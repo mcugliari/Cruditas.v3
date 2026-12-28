@@ -201,6 +201,10 @@ export function sumarDiasISO(fechaISO, dias) {
 // Si el error no es de esta lista, se usa mensajeErrorBD (errores generales).
 // -----------------------------------------------------------------------------
 const MENSAJES_FUNCIONES = {
+  // Secciones y unidades de negocio (script 81)
+  categoria_con_ventas: 'Esta categoría ya tiene ventas: no se puede cambiar su unidad de negocio. La sección sí se puede cambiar.',
+  producto_con_ventas:  'Este producto ya tiene ventas: no se puede pasar a una categoría de otra unidad de negocio.',
+  nombre_reservado:     'Ese nombre es de uso interno del sistema. Elegí otro.',
   no_autorizado:        'Tu sesión venció. Volvé a ingresar.',
   sin_permiso:          'No tenés permiso para hacer esto con tu rol.',
   usuario_inexistente:  'Ese usuario ya no existe.',

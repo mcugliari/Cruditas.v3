@@ -1,5 +1,5 @@
 import { supabaseAdmin } from './config.js';
-import { titularGrupo } from './precios.js';   // nombre visible del grupo en el renglón de descuento por docena
+import { titularNombre } from './precios.js';   // nombre visible dla unidad de negocio en el renglón de descuento por docena
 import { formatearPesos } from './utils.js';   // formato único de importes ($ 43.000); utils.js no importa nada: sin riesgo de círculo
 
 // Escapa texto antes de insertarlo con innerHTML (evita inyección de HTML/JS).
@@ -14,7 +14,7 @@ export async function obtenerPedidoParaImprimir(idPedido) {
   // Se agregan id, id_categoria e id_producto al SELECT para que el filtro funcione
   const { data: pedido, error } = await supabaseAdmin
     .from('TB_TPEDIDOS')
-    .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(id_producto, cantidad, precioUnitario, subTotal, grupo_descuento, TB_BPRODUCTOS(id, id_categoria, nombre, TB_BCATEGORIAS(nombre)))')
+    .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(id_producto, cantidad, precioUnitario, subTotal, TB_BUNIDADES_NEGOCIO(nombre), TB_BPRODUCTOS(id, id_categoria, nombre, TB_BCATEGORIAS(nombre)))')
     .eq('id', idPedido)
     .single();
 
@@ -88,7 +88,7 @@ export function imprimirComprobante(pedido, esComandaCocina = false, esModificad
       return `
         <div class="linea-item text-danger" style="color: #dc3545;">
           <span class="cant">${item.cantidad} doc.</span>
-          <span class="nombre">${esc(item.grupo_descuento ? 'Desc. docena · ' + titularGrupo(item.grupo_descuento) : 'Descuento por Docena')}</span>
+          <span class="nombre">${esc(item.TB_BUNIDADES_NEGOCIO?.nombre ? 'Desc. docena · ' + titularNombre(item.TB_BUNIDADES_NEGOCIO.nombre) : 'Descuento por Docena')}</span>
           <span class="precio">${formatearPesos(-Math.abs(item.subTotal))}</span>
         </div>
       `;

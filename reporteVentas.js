@@ -1,6 +1,6 @@
 import { supabaseAdmin } from './config.js';
 import { mostrarNotificacion, obtenerFechaActualISO, esc, mensajeErrorFuncion } from './utils.js';
-import { cargarDocenasPorGrupo, docenasDelGrupo } from './docenasGrupo.js';
+import { cargarDocenasPorUnidadNegocio, docenasDeUnidadNegocio } from './docenasUnidadNegocio.js';
 
 // -----------------------------------------------------------------------------
 // Formato de números para este reporte.
@@ -18,30 +18,30 @@ const formatearDocenas = (unidades) =>
   (Number(unidades || 0) / 12).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 // -----------------------------------------------------------------------------
-// Tarjetas de arriba: una por GRUPO (columna grupo_recuento; sale de grupo_caja), igual que "Ventas por grupo" del cierre.
-//   * Total de la tarjeta = suma de todas las categorías que comparten ese grupo
-//     (ej.: Empanada + Canastita, si las dos tienen el grupo EMPANADAS).
+// Tarjetas de arriba: una por UNIDAD DE NEGOCIO (columna unidad_negocio), igual que "Ventas por unidad de negocio" del cierre.
+//   * Total de la tarjeta = suma de todas las categorías que comparten esa unidad de negocio
+//     (ej.: Empanada + Canastita, si las dos tienen la unidad de negocio EMPANADAS).
 //   * Título = nombres de las SECCIONES que hay adentro (ej.: "Empanadas + Canastitas").
-//   * Nada depende de nombres escritos en el código: un grupo nuevo tiene su tarjeta automáticamente.
-// La base manda la columna grupo_recuento (script 65). Si todavía no llega, se usa la sección (columna grupo).
+//   * Nada depende de nombres escritos en el código: una unidad de negocio nueva tiene su tarjeta automáticamente.
+// La base manda las columnas unidad_negocio y seccion (script 82).
 // Vocabulario en pantalla (desde el 26/11/2026): "Sección" = dónde se muestra la categoría al tomar el pedido
-// (columna grupo); "Grupo" = cómo se suman las ventas (grupo_caja / grupo_recuento). Los nombres técnicos no cambian.
+// (columna seccion); "Unidad de negocio" = cómo se suman las ventas (columna unidad_negocio).
 // -----------------------------------------------------------------------------
-const normalizarGrupo = (g) => String(g ?? '').toUpperCase().trim();
-const grupoRecuentoDe = (item) => normalizarGrupo(item.grupo_recuento) || normalizarGrupo(item.grupo) || 'OTROS';
-const grupoPestanasDe = (item) => normalizarGrupo(item.grupo) || 'OTROS';
+const normalizarNombre = (g) => String(g ?? '').toUpperCase().trim();
+const unidadNegocioDe = (item) => normalizarNombre(item.unidad_negocio) || normalizarNombre(item.seccion) || 'OTROS';
+const seccionDe = (item) => normalizarNombre(item.seccion) || 'OTROS';
 
-// Suma una fila del resultado en la tarjeta de su grupo.
+// Suma una fila del resultado en la tarjeta de su unidad de negocio.
 //   unidadesDocena = unidades de productos que permiten docena (para mostrar las docenas de la tarjeta).
-// Qué grupos tienen TODOS sus productos con docena (catálogo completo; ver docenasGrupo.js). Se actualiza en cada
+// Qué unidades de negocio tienen TODOS sus productos con docena (catálogo completo; ver docenasUnidadNegocio.js). Se actualiza en cada
 // consulta. null = no se pudo leer: en ese caso no se muestran docenas en tarjetas ni en el pie de la tabla.
 let infoDocenas = null;
 
-// Total de docenas: suma SOLO los grupos que cumplen la regla (todos sus productos permiten docena).
-//   texto = '' si ningún grupo cumple; hayExcluidos = hay ventas de algún grupo que no suma (para la aclaración).
+// Total de docenas: suma SOLO las unidades de negocio que cumplen la regla (todos sus productos permiten docena).
+//   texto = '' si ninguna unidad de negocio cumple; hayExcluidos = hay ventas de alguna unidad de negocio que no suma (para la aclaración).
 function totalDocenas(tarjetas) {
   const claves = Object.keys(tarjetas);
-  const cumplen = claves.filter(k => docenasDelGrupo(infoDocenas, k));
+  const cumplen = claves.filter(k => docenasDeUnidadNegocio(infoDocenas, k));
   const unidades = cumplen.reduce((suma, k) => suma + tarjetas[k].unidadesDocena, 0);
   return {
     texto: cumplen.length ? `${formatearDocenas(unidades)} doc.` : '',
@@ -51,24 +51,24 @@ function totalDocenas(tarjetas) {
 const mostrarNotaDocenas = (id, visible) => document.getElementById(id)?.classList.toggle('d-none', !visible);
 
 function sumarATarjeta(tarjetas, item, unidades, monto) {
-  const clave = grupoRecuentoDe(item);
+  const clave = unidadNegocioDe(item);
   const t = (tarjetas[clave] ??= { unidades: 0, unidadesDocena: 0, monto: 0, pestanas: new Set() });
   t.unidades += unidades;
   t.monto += monto;
   if (item.permite_docena) t.unidadesDocena += unidades;
-  t.pestanas.add(grupoPestanasDe(item));
+  t.pestanas.add(seccionDe(item));
 }
 
-// El descuento por docena (producto 999, monto negativo) YA TRAE SU GRUPO (script 75: una línea por grupo; script 77:
-// ventas_por_producto devuelve una fila de descuento por grupo, con ese grupo en grupo_recuento). Se suma directo a la
-// tarjeta de su grupo: ya no se reparte entre tarjetas. No cuenta como unidades ni agrega la sección «SISTEMA» al título.
+// El descuento por docena (producto 999, monto negativo) YA TRAE SU UNIDAD DE NEGOCIO (script 75: una línea por unidad de negocio; script 77:
+// ventas_por_producto devuelve una fila de descuento por unidad de negocio, con su nombre en unidad_negocio). Se suma directo a la
+// tarjeta de su unidad de negocio: ya no se reparte entre tarjetas. No cuenta como unidades ni agrega la sección «SISTEMA» al título.
 function sumarDescuentoATarjeta(tarjetas, item, monto) {
-  const clave = grupoRecuentoDe(item);
+  const clave = unidadNegocioDe(item);
   const t = (tarjetas[clave] ??= { unidades: 0, unidadesDocena: 0, monto: 0, pestanas: new Set() });
   t.monto += monto;
 }
 
-// Título: la sección que se llama igual que el grupo va primero; las demás, alfabéticas. "Empanadas + Canastitas".
+// Título: la sección que se llama igual que la unidad de negocio va primero; las demás, alfabéticas. "Empanadas + Canastitas".
 const capitalizar = (s) => s.charAt(0) + s.slice(1).toLowerCase();
 function tituloTarjeta(clave, pestanas) {
   if (clave === 'OTROS') return 'Otros / Varios';
@@ -97,7 +97,7 @@ let solapasEnlazadas = false;
 // las últimas filas de cada solapa y solo se redibuja el cuerpo de la tabla. Las tarjetas y los totales
 // no dependen del orden.
 //   VENDIDO    : lo que más se vendió primero (Cobrado: mayor importe; Entregado: más unidades)
-//   CATEGORIA  : agrupado por grupo y categoría (el orden de antes)
+//   CATEGORIA  : agrupado por unidad de negocio y categoría (el orden de antes)
 //   ALFABETICO : por nombre de producto
 let ordenResumen = 'VENDIDO';
 let filasCobrado = [];    // filas de la tabla de la solapa "Cobrado"
@@ -108,7 +108,7 @@ let filasEntregado = [];  // filas de la tabla de la solapa "Entregado"
 function comparadorResumen(clavePrincipal) {
   const porNombre = (a, b) => a.producto.localeCompare(b.producto);
   if (ordenResumen === 'CATEGORIA') {
-    return (a, b) => a.grupo.localeCompare(b.grupo) || a.categoria.localeCompare(b.categoria) || porNombre(a, b);
+    return (a, b) => a.seccion.localeCompare(b.seccion) || a.categoria.localeCompare(b.categoria) || porNombre(a, b);
   }
   if (ordenResumen === 'ALFABETICO') return porNombre;
   return (a, b) => (b[clavePrincipal] - a[clavePrincipal]) || porNombre(a, b);
@@ -234,8 +234,8 @@ export async function generarResumenVentasProductos() {
     return;
   }
 
-  // Qué grupos muestran docenas (las dos solapas lo usan en las tarjetas y en el pie de la tabla).
-  infoDocenas = await cargarDocenasPorGrupo();
+  // Qué unidades de negocio muestran docenas (las dos solapas lo usan en las tarjetas y en el pie de la tabla).
+  infoDocenas = await cargarDocenasPorUnidadNegocio();
   mostrarNotaDocenas('nota-resumen-docenas', false);      // se vuelve a mostrar solo si corresponde
   mostrarNotaDocenas('nota-entregado-docenas', false);
 
@@ -253,7 +253,7 @@ export async function generarResumenVentasProductos() {
   // 1. Ventas por producto según los PAGOS del rango (script 50): la venta cuenta el día en que se cobra
   //    (aunque el pedido se retire después) y cada pago se reparte entre las líneas de su pedido en proporción a lo
   //    cobrado. Una devolución resta el día en que ocurre. La base devuelve una fila por producto; el renglón de
-  //    descuento por docena (producto 999) viene con monto negativo, una fila por grupo.
+  //    descuento por docena (producto 999) viene con monto negativo, una fila por unidad de negocio.
   const { data: filas, error: errVentas } = await supabaseAdmin.rpc('ventas_por_producto', {
     p_desde: fDesde,
     p_hasta: fHasta,
@@ -272,12 +272,12 @@ export async function generarResumenVentasProductos() {
     filasCobrado = [];
     tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-3">No hay ventas cobradas para los filtros seleccionados.</td></tr>`;
     if (tfoot) tfoot.style.display = 'none';
-    renderizarTarjetasGrupos({});
+    renderizarTarjetasUnidadesNegocio({});
     mostrarNotaDescuento(0);
     return;
   }
 
-  // 2. Agrupar por producto (tabla) y por grupo (tarjetas)
+  // 2. Agrupar por producto (tabla) y por unidad de negocio (tarjetas)
   const tarjetas = {};
   const productosAgrupados = {};
   // Suma (negativa) de los descuentos por docena: no se muestra como fila, pero se resta de los totales.
@@ -290,22 +290,22 @@ export async function generarResumenVentasProductos() {
     const cant = esDescuento ? 0 : Number(item.unidades || 0);
     const monto = Number(item.monto || 0);
 
-    const grupoNombre = grupoPestanasDe(item);
+    const seccionNombre = seccionDe(item);
     const catNombre = item.categoria || 'Sin Categoría';
 
-    // La bonificación (producto 999) no se muestra como producto: su monto (una fila por grupo) se suma a la tarjeta
-    // de su grupo y al total de descuentos de la nota.
+    // La bonificación (producto 999) no se muestra como producto: su monto (una fila por unidad de negocio) se suma a la tarjeta
+    // de su unidad de negocio y al total de descuentos de la nota.
     if (esDescuento) {
       descuentoTotal += monto;
       sumarDescuentoATarjeta(tarjetas, item, monto);
       return;
     }
 
-    // Acumulador de las tarjetas, por grupo
+    // Acumulador de las tarjetas, por unidad de negocio
     sumarATarjeta(tarjetas, item, cant, monto);
 
     productosAgrupados[item.id_producto] = {
-      grupo: grupoNombre,
+      seccion: seccionNombre,
       categoria: catNombre,
       producto: item.producto,
       permiteDocena: Boolean(item.permite_docena),
@@ -318,8 +318,8 @@ export async function generarResumenVentasProductos() {
   const redondearUnidades = (n) => Math.round(n * 100) / 100;
   Object.values(productosAgrupados).forEach(r => { r.unidades = redondearUnidades(r.unidades); });
 
-  // 3. Renderizar KPIs visuales superiores (el descuento por docena ya quedó en la tarjeta de su grupo)
-  renderizarTarjetasGrupos(tarjetas);
+  // 3. Renderizar KPIs visuales superiores (el descuento por docena ya quedó en la tarjeta de su unidad de negocio)
+  renderizarTarjetasUnidadesNegocio(tarjetas);
 
   // 4. Renderizar Tabla de Detalle
   // El orden lo define el selector "Ordenar por" y se aplica al dibujar las filas (dibujarFilasCobrado).
@@ -351,7 +351,7 @@ export async function generarResumenVentasProductos() {
    tfoot.style.display = 'table-footer-group';
     document.getElementById('total-resumen-unidades').innerText = `${formatearUnidades(redondearUnidades(totalUnidadesGral))} u.`;
 
-    // Docenas del total: suman solo los grupos con todos sus productos con docena (si ninguno cumple, queda vacío).
+    // Docenas del total: suman solo las unidades de negocio con todos sus productos con docena (si ninguna cumple, queda vacío).
     const docTotal = totalDocenas(tarjetas);
     document.getElementById('total-resumen-docenas').innerText = docTotal.texto;
     mostrarNotaDocenas('nota-resumen-docenas', docTotal.hayExcluidos);
@@ -392,17 +392,17 @@ async function generarResumenEntregado(fDesde, fHasta, idCliente) {
     filasEntregado = [];
     tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">No hay pedidos entregados para los filtros seleccionados.</td></tr>`;
     if (tfoot) tfoot.style.display = 'none';
-    renderizarTarjetasGrupos({}, false);
+    renderizarTarjetasUnidadesNegocio({}, false);
     return;
   }
 
-  // Mismas tarjetas que la solapa "Cobrado" (por grupo), pero sin importes.
+  // Mismas tarjetas que la solapa "Cobrado" (por unidad de negocio), pero sin importes.
   const tarjetas = {};
   const lista = filas.map(item => {
     const unidades = Number(item.unidades || 0);
     sumarATarjeta(tarjetas, item, unidades, 0);
     return {
-      grupo: grupoPestanasDe(item),
+      seccion: seccionDe(item),
       categoria: item.categoria || 'Sin Categoría',
       producto: item.producto,
       permiteDocena: Boolean(item.permite_docena),
@@ -410,7 +410,7 @@ async function generarResumenEntregado(fDesde, fHasta, idCliente) {
     };
   });
 
-  renderizarTarjetasGrupos(tarjetas, false);
+  renderizarTarjetasUnidadesNegocio(tarjetas, false);
 
   // El orden lo define el selector "Ordenar por" y se aplica al dibujar las filas (dibujarFilasEntregado).
   const totalUnidades = lista.reduce((suma, row) => suma + row.unidades, 0);
@@ -420,7 +420,7 @@ async function generarResumenEntregado(fDesde, fHasta, idCliente) {
   if (tfoot) {
     tfoot.style.display = 'table-footer-group';
     document.getElementById('total-entregado-unidades').innerText = `${formatearUnidades(totalUnidades)} u.`;
-    // Igual que en "Cobrado": suman solo los grupos con todos sus productos con docena.
+    // Igual que en "Cobrado": suman solo las unidades de negocio con todos sus productos con docena.
     const docTotal = totalDocenas(tarjetas);
     document.getElementById('total-entregado-docenas').innerText = docTotal.texto;
     mostrarNotaDocenas('nota-entregado-docenas', docTotal.hayExcluidos);
@@ -478,9 +478,9 @@ function mostrarNotaDescuento(descuento) {
   }
 }
 
-// Dibuja una tarjeta por grupo, con ventas en el rango. Orden alfabético y "Otros" al final.
+// Dibuja una tarjeta por unidad de negocio, con ventas en el rango. Orden alfabético y "Otros" al final.
 // conMonto = false (solapa "Entregado"): las tarjetas muestran solo unidades, sin importes.
-function renderizarTarjetasGrupos(tarjetas, conMonto = true) {
+function renderizarTarjetasUnidadesNegocio(tarjetas, conMonto = true) {
   const cont = document.getElementById('contenedor-kpis-grupos');
   if (!cont) return;
 
@@ -495,9 +495,9 @@ function renderizarTarjetasGrupos(tarjetas, conMonto = true) {
 
   const html = claves.map(clave => {
     const g = tarjetas[clave];
-    // Las docenas se muestran solo si TODOS los productos del grupo permiten docena (en un grupo mezclado
+    // Las docenas se muestran solo si TODOS los productos dla unidad de negocio permiten docena (en una unidad de negocio mezclada
     // el número cubre solo una parte de las unidades y confunde).
-    const docenas = g.unidadesDocena > 0 && docenasDelGrupo(infoDocenas, clave)
+    const docenas = g.unidadesDocena > 0 && docenasDeUnidadNegocio(infoDocenas, clave)
       ? ` <small class="text-muted">(${formatearDocenas(g.unidadesDocena)} doc.)</small>`
       : '';
     const lineaMonto = conMonto
@@ -516,6 +516,6 @@ function renderizarTarjetasGrupos(tarjetas, conMonto = true) {
       </div>`;
   }).join('');
 
-  // Con más de 3 grupos, las tarjetas pasan a una segunda fila.
+  // Con más de 3 unidades de negocio, las tarjetas pasan a una segunda fila.
   cont.innerHTML = `<div class="row mb-3">${html}</div>`;
 }

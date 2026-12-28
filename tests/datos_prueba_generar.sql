@@ -2847,9 +2847,11 @@ begin
   select t.sec, (row_number() over (partition by t.sec order by t.id) - 1)::int as ix, t.id
   from (
     select p.id,
-           case upper(btrim(c.grupo)) when 'EMPANADAS' then 'E' when 'CANASTITAS' then 'C' when 'PIZZAS' then 'P' end as sec
+           -- La sección se lee por id (la columna de texto `grupo` se borra en la etapa 4C).
+           case upper(btrim(s.nombre)) when 'EMPANADAS' then 'E' when 'CANASTITAS' then 'C' when 'PIZZAS' then 'P' end as sec
     from "TB_BPRODUCTOS" p
     join "TB_BCATEGORIAS" c on c.id = p.id_categoria
+    join "TB_BSECCIONES" s on s.id = c.id_seccion
     where p.id <> 999 and c.id <> 99
       and exists (select 1 from "TB_DLISTA_PRECIOS" lp
                   where lp.id_lista_precio = 1 and coalesce(lp.precio_unidad, 0) > 0
@@ -3077,9 +3079,9 @@ begin
   if v_dmin is not null then
     select coalesce(sum(r_neto), 0) into v_x from public.ventas_por_periodo(v_dmin, v_hoy, 'total');
     select coalesce(sum(neto), 0) into v_y from public.ventas_por_medio_pago(v_dmin, v_hoy);
-    select coalesce(sum(r_neto), 0) into v_z from public.resumen_grupos_cobrado(v_dmin, v_hoy);
+    select coalesce(sum(r_neto), 0) into v_z from public.resumen_por_unidad_negocio_cobrado(v_dmin, v_hoy);
     v_inf := v_inf || E'\nREPORTES neto cobrado: por período ' || round(v_x, 2) || ' | por medio de pago ' || round(v_y, 2)
-             || ' | suma de grupos ' || round(v_z, 2)
+             || ' | suma de unidades de negocio ' || round(v_z, 2)
              || case when abs(v_x - v_y) < 0.01 and abs(v_x - v_z) < 0.01 then '  -> OK' else '  -> NO COINCIDEN' end;
     select coalesce(sum(r_pedidos), 0), coalesce(sum(r_unidades), 0) into v_n, v_m from public.entregas_por_periodo(v_dmin, v_hoy, 'total');
     v_inf := v_inf || E'\nREPORTES entregas: ' || v_n || ' pedidos y ' || v_m || ' unidades entregadas';

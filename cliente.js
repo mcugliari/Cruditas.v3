@@ -1,21 +1,21 @@
 import { supabasePublic } from './config.js';
-import { buscarPrecio, resumirPedido, grupoDeVentas, titularGrupo } from './precios.js';
+import { buscarPrecio, resumirPedido, unidadDeNegocio, titularNombre } from './precios.js';
 
 let cacheCategorias = [];
 let cacheProductos = [];
 let cachePrecios = [];
 let carrito = {}; // { id_producto: cantidad }
-let grupoDeProducto = {}; // { id_producto: id del bloque (g0, g1...) } (se arma al dibujar el menú)
-let productosDeGrupo = {}; // { id del bloque: [ids de producto en el orden del menú] } (para el resumen de lo elegido)
+let bloqueDeProducto = {}; // { id_producto: id del bloque (g0, g1...) } (se arma al dibujar el menú)
+let productosDeBloque = {}; // { id del bloque: [ids de producto en el orden del menú] } (para el resumen de lo elegido)
 let enviando = false; // true mientras se está enviando el pedido (evita envíos duplicados)
 
 // Categorías desplegables: false = arranca abierta solo la primera; true = arrancan todas abiertas.
 const ABRIR_TODAS_LAS_CATEGORIAS = false;
 
-// Foto FIJA por grupo: la misma imagen en todas las tarjetas del grupo. Los archivos van en la
-// carpeta "img" junto a cliente.html. Se elige la foto cuando el nombre del grupo CONTIENE la clave
-// (ej.: "Pizzas" contiene "pizza"). Si el archivo no existe o no carga, se ve el ícono del grupo.
-const FOTOS_GRUPO = {
+// Foto FIJA por sección: la misma imagen en todas las tarjetas de la sección. Los archivos van en la
+// carpeta "img" junto a cliente.html. Se elige la foto cuando el nombre de la sección CONTIENE la clave
+// (ej.: "Pizzas" contiene "pizza"). Si el archivo no existe o no carga, se ve el ícono de la sección.
+const FOTOS_SECCION = {
   empanada: 'img/empanada.jpg',
   canastita: 'img/canastita.jpg',
   pizza: 'img/pizza.jpg'
@@ -108,6 +108,7 @@ async function cargarDatosMenu() {
     const { data: menu, error: errMenu } = await supabasePublic.rpc('menu_publico');
     if (errMenu) throw errMenu;
 
+    // Cada categoría llega con `seccion` (bloques del formulario) y `unidad_negocio` (docenas). Script 82.
     cacheCategorias = menu?.categorias || [];
     cacheProductos = menu?.productos || [];
     cachePrecios = menu?.precios || [];
@@ -130,22 +131,22 @@ async function cargarDatosMenu() {
 }
 
 // -----------------------------------------------------------------------------
-// Grupos, íconos y orden: MISMA lógica que el POS (pos.js), para que el menú del cliente se vea
+// Secciones, íconos y orden: MISMA lógica que el POS (pos.js), para que el menú del cliente se vea
 // agrupado igual: Empanada / Canastita / Pizzas (sin abrir por Simple, Especial y Premium).
 // Si se cambia la lógica en pos.js, cambiarla también acá.
 // -----------------------------------------------------------------------------
 
-// Grupo (bloque) de una categoría. Si la categoría no tiene grupo cargado, usa su propio nombre.
-function grupoDeCategoria(cat) {
-  return String(cat.grupo || '').trim() || String(cat.nombre || '').trim();
+// Sección (bloque) de una categoría. Si la categoría no tiene sección cargada, usa su propio nombre.
+function seccionDeCategoria(cat) {
+  return String(cat.seccion || '').trim() || String(cat.nombre || '').trim();
 }
 
-// El grupo "sistema" (bonificaciones) no se muestra. Se mantiene también la comprobación del id 99.
+// La sección "sistema" (bonificaciones) no se muestra. Se mantiene también la comprobación del id 99.
 function esCategoriaSistema(cat) {
-  return Number(cat.id) === 99 || grupoDeCategoria(cat).toUpperCase() === 'SISTEMA';
+  return Number(cat.id) === 99 || seccionDeCategoria(cat).toUpperCase() === 'SISTEMA';
 }
 
-// (titularGrupo -'PIZZAS' -> 'Pizzas'- y grupoDeVentas viven en precios.js: una sola copia para el POS y este formulario.)
+// (titularNombre -'PIZZAS' -> 'Pizzas'- y unidadDeNegocio viven en precios.js: una sola copia para el POS y este formulario.)
 
 // Clase del ícono de Font Awesome según el nombre (los mismos íconos que el POS).
 function iconoCategoria(nombre) {
@@ -175,17 +176,17 @@ function compararProductosCatalogo(a, b) {
   return Number(a.id) - Number(b.id);
 }
 
-// Clave de la foto fija de un grupo ('' si no hay foto definida para ese grupo).
-function claveFotoGrupo(titulo) {
+// Clave de la foto fija de una sección ('' si no hay foto definida para esa sección).
+function claveFotoSeccion(titulo) {
   const nom = String(titulo || '').toLowerCase();
-  return Object.keys(FOTOS_GRUPO).find(clave => nom.includes(clave)) || '';
+  return Object.keys(FOTOS_SECCION).find(clave => nom.includes(clave)) || '';
 }
 
 // Pone la foto fija en las tarjetas. El ícono queda debajo SIEMPRE: la foto se agrega solo si el
 // archivo carga. Se prueba UNA vez por foto (no una por tarjeta), así un archivo faltante no genera
 // decenas de pedidos fallidos.
 function cargarFotosFijas() {
-  Object.entries(FOTOS_GRUPO).forEach(([clave, url]) => {
+  Object.entries(FOTOS_SECCION).forEach(([clave, url]) => {
     const fichas = document.querySelectorAll(`.prod-foto[data-foto="${clave}"]`);
     if (fichas.length === 0) return;
 
@@ -206,7 +207,7 @@ function cargarFotosFijas() {
 
 // -----------------------------------------------------------------------------
 // renderizarMenuPorCategorias
-//   Dibuja el menú UNA vez (al cargar), agrupado como el POS. Cada grupo es un bloque desplegable
+//   Dibuja el menú UNA vez (al cargar), agrupado como el POS. Cada sección es un bloque desplegable
 //   (Bootstrap "collapse"): el encabezado es un botón que abre/cierra la lista y muestra un globito
 //   con las unidades elegidas aunque esté cerrado. Todos los encabezados tienen el mismo color.
 // -----------------------------------------------------------------------------
@@ -214,15 +215,16 @@ function renderizarMenuPorCategorias() {
   const contenedor = document.getElementById('contenedor-productos-cliente');
   if (!contenedor) return;
 
-  // Grupos SIN repetir, en el orden en que aparecen las categorías. La clave va en minúsculas
-  // para que 'Pizzas' y 'PIZZAS' cuenten como el mismo grupo.
-  const grupos = new Map(); // clave -> { titulo, ids: ids de las categorías del grupo }
+  // Secciones SIN repetir, en el orden en que aparecen las categorías. La clave va en minúsculas
+  // para que 'Pizzas' y 'PIZZAS' cuenten como la misma sección.
+  const secciones = new Map(); // clave -> { titulo, ids: ids de las categorías de la sección }
   cacheCategorias.forEach(cat => {
     if (esCategoriaSistema(cat)) return;
-    const nombreGrupo = grupoDeCategoria(cat);
-    const clave = nombreGrupo.toLowerCase();
-    if (!grupos.has(clave)) grupos.set(clave, { titulo: titularGrupo(nombreGrupo), ids: new Set() });
-    grupos.get(clave).ids.add(Number(cat.id));
+    const nombreSeccion = seccionDeCategoria(cat);
+    const clave = nombreSeccion.toLowerCase();
+    // foto: nombre_foto de la sección (no cambia al renombrarla); si no viene, se usa el título como antes.
+    if (!secciones.has(clave)) secciones.set(clave, { titulo: titularNombre(nombreSeccion), foto: cat.nombre_foto, ids: new Set() });
+    secciones.get(clave).ids.add(Number(cat.id));
   });
 
   // Aviso de la promo por docena (solo si hay productos docenables).
@@ -230,42 +232,42 @@ function renderizarMenuPorCategorias() {
     ? '<p class="nota-docena"><i class="fas fa-tags mr-1" aria-hidden="true"></i>Docena: mezclá sabores de empanadas y canastitas y llevás el precio de docena.</p>'
     : '';
   let indice = 0;
-  grupoDeProducto = {};
-  productosDeGrupo = {};
+  bloqueDeProducto = {};
+  productosDeBloque = {};
 
-  grupos.forEach(grupo => {
-    // Productos de TODAS las categorías del grupo, en el orden del catálogo (sin el producto 999).
-    const prodsGrupo = cacheProductos
-      .filter(p => Number(p.id) !== 999 && grupo.ids.has(Number(p.id_categoria || p.idCategoria)))
+  secciones.forEach(seccion => {
+    // Productos de TODAS las categorías de la sección, en el orden del catálogo (sin el producto 999).
+    const prodsSeccion = cacheProductos
+      .filter(p => Number(p.id) !== 999 && seccion.ids.has(Number(p.id_categoria || p.idCategoria)))
       .sort(compararProductosCatalogo);
-    if (prodsGrupo.length === 0) return;
+    if (prodsSeccion.length === 0) return;
 
     const idDom = `g${indice}`;
     const abierta = ABRIR_TODAS_LAS_CATEGORIAS || indice === 0;
     indice++;
 
     // Precio de cada producto tal como se muestra (la docena solo cuenta si el producto la permite).
-    // Si TODOS los productos del grupo tienen el mismo precio, se muestra una sola vez en el encabezado
+    // Si TODOS los productos de la sección tienen el mismo precio, se muestra una sola vez en el encabezado
     // y las tarjetas quedan sin precio (menos repetición). Si alguno difiere, cada tarjeta muestra el suyo.
-    const preciosGrupo = {};
-    prodsGrupo.forEach(p => {
+    const preciosSeccion = {};
+    prodsSeccion.forEach(p => {
       const pr = obtenerPrecioProductoCliente(p.id, p.id_categoria || p.idCategoria);
-      preciosGrupo[p.id] = { unidad: pr.unidad || 0, docena: (p.m_permite_docena && pr.docena) ? pr.docena : 0 };
+      preciosSeccion[p.id] = { unidad: pr.unidad || 0, docena: (p.m_permite_docena && pr.docena) ? pr.docena : 0 };
     });
-    const clavesPrecio = new Set(prodsGrupo.map(p => `${preciosGrupo[p.id].unidad}|${preciosGrupo[p.id].docena}`));
-    const precioDelGrupo = preciosGrupo[prodsGrupo[0].id];
+    const clavesPrecio = new Set(prodsSeccion.map(p => `${preciosSeccion[p.id].unidad}|${preciosSeccion[p.id].docena}`));
+    const precioDeSeccion = preciosSeccion[prodsSeccion[0].id];
     // Precio único solo si es mayor a 0 (con un precio faltante, mejor que cada tarjeta lo muestre).
-    const precioUnico = clavesPrecio.size === 1 && precioDelGrupo.unidad > 0;
-    const htmlPrecioGrupo = precioUnico
-      ? `<span class="cat-precio">${formatoPesos(precioDelGrupo.unidad)} c/u${precioDelGrupo.docena ? ` · Docena ${formatoPesos(precioDelGrupo.docena)}` : ''}</span>`
+    const precioUnico = clavesPrecio.size === 1 && precioDeSeccion.unidad > 0;
+    const htmlPrecioSeccion = precioUnico
+      ? `<span class="cat-precio">${formatoPesos(precioDeSeccion.unidad)} c/u${precioDeSeccion.docena ? ` · Docena ${formatoPesos(precioDeSeccion.docena)}` : ''}</span>`
       : '';
-    productosDeGrupo[idDom] = prodsGrupo.map(p => p.id);
+    productosDeBloque[idDom] = prodsSeccion.map(p => p.id);
 
-    const icono = iconoCategoria(grupo.titulo);
-    const claveFoto = claveFotoGrupo(grupo.titulo);
-    // Si el grupo reúne varias categorías (ej. Pizzas: Simple, Especial, Premium), cada tarjeta
+    const icono = iconoCategoria(seccion.titulo);
+    const claveFoto = claveFotoSeccion(seccion.foto || seccion.titulo);
+    // Si la sección reúne varias categorías (ej. Pizzas: Simple, Especial, Premium), cada tarjeta
     // muestra una etiqueta chica con la suya, porque el precio puede cambiar entre ellas.
-    const variasCategorias = grupo.ids.size > 1;
+    const variasCategorias = seccion.ids.size > 1;
 
     html += `
       <section class="grupo-cat">
@@ -274,8 +276,8 @@ function renderizarMenuPorCategorias() {
                 aria-expanded="${abierta ? 'true' : 'false'}" aria-controls="cat-${idDom}">
           <span class="cat-titulo"><i class="fas ${icono}" aria-hidden="true"></i>
             <span class="cat-textos">
-              <span class="cat-nombre">${esc(grupo.titulo)}</span>
-              ${htmlPrecioGrupo}
+              <span class="cat-nombre">${esc(seccion.titulo)}</span>
+              ${htmlPrecioSeccion}
               <span class="cat-seleccion" id="sel-${idDom}"></span>
             </span>
           </span>
@@ -288,8 +290,8 @@ function renderizarMenuPorCategorias() {
           <div class="cat-lista">
     `;
 
-    prodsGrupo.forEach(p => {
-      grupoDeProducto[p.id] = idDom;
+    prodsSeccion.forEach(p => {
+      bloqueDeProducto[p.id] = idDom;
 
       const cant = carrito[p.id] || 0;
       const idCatProd = p.id_categoria || p.idCategoria;
@@ -307,12 +309,12 @@ function renderizarMenuPorCategorias() {
         htmlDocena = `<span class="prod-docena">Docena: ${formatoPesos(precios.docena)}</span>`;
       }
 
-      // Precio en la tarjeta: solo si el grupo NO tiene un precio único (en ese caso va en el encabezado).
+      // Precio en la tarjeta: solo si la sección NO tiene un precio único (en ese caso va en el encabezado).
       const htmlPrecio = precioUnico ? '' : `
                 <div class="prod-precio">${formatoPesos(precios.unidad)} <span class="prod-unidad">c/u</span></div>
                 ${htmlDocena}`;
 
-      // Foto propia del producto (columna imagen_url, como en el POS). Si no viene o no carga, queda la foto del grupo / el ícono.
+      // Foto propia del producto (columna imagen_url, como en el POS). Si no viene o no carga, queda la foto de la sección / el ícono.
       const urlFoto = urlImagenSegura(p.imagen_url);
 
       html += `
@@ -346,11 +348,11 @@ function renderizarMenuPorCategorias() {
 
   contenedor.innerHTML = html;
 
-  // Globitos de los grupos y barra de abajo, según lo que ya haya en el carrito.
-  for (let i = 0; i < indice; i++) actualizarBadgeGrupo(`g${i}`);
+  // Globitos de las secciones y barra de abajo, según lo que ya haya en el carrito.
+  for (let i = 0; i < indice; i++) actualizarBadgeSeccion(`g${i}`);
   actualizarBarraCarrito();
 
-  // Fotos fijas por grupo (solo se agregan si el archivo carga).
+  // Fotos fijas por sección (solo se agregan si el archivo carga).
   cargarFotosFijas();
 }
 
@@ -379,7 +381,7 @@ function cambiarCantidad(idProd, cambio) {
 
   // Se actualiza solo lo que cambió (tarjeta, globito de su categoría y barra de abajo).
   actualizarTarjeta(idProd);
-  actualizarBadgeGrupo(grupoDeProducto[idProd]);
+  actualizarBadgeSeccion(bloqueDeProducto[idProd]);
   actualizarBarraCarrito();
 }
 
@@ -398,14 +400,14 @@ function actualizarTarjeta(idProd) {
   if (menos) menos.disabled = cant === 0;
 }
 
-// Globito del encabezado de un grupo: unidades elegidas en él (oculto si es 0).
-function actualizarBadgeGrupo(idDom) {
+// Globito del encabezado de una sección: unidades elegidas en él (oculto si es 0).
+function actualizarBadgeSeccion(idDom) {
   const badge = document.getElementById(`badge-${idDom}`);
   if (!badge) return;
 
   let unidades = 0;
   Object.entries(carrito).forEach(([idProd, cant]) => {
-    if (grupoDeProducto[idProd] === idDom) unidades += cant;
+    if (bloqueDeProducto[idProd] === idDom) unidades += cant;
   });
 
   badge.textContent = `${unidades} u.`;
@@ -415,7 +417,7 @@ function actualizarBadgeGrupo(idDom) {
   const cabecera = badge.closest('.cat-header');
   const resumen = document.getElementById(`sel-${idDom}`);
   if (cabecera && resumen) {
-    const partes = (productosDeGrupo[idDom] || [])
+    const partes = (productosDeBloque[idDom] || [])
       .filter(id => (carrito[id] || 0) > 0)
       .map(id => {
         const p = cacheProductos.find(x => Number(x.id) === Number(id));
@@ -450,9 +452,9 @@ function obtenerResumenCarritoCliente() {
     const precioUnidad = precios.unidad || 0;
     const subTotal = cantidad * precioUnidad;
 
-    // grupo de ventas de la categoría (script 76: menu_publico ya trae grupo_caja): las docenas se arman dentro de cada grupo.
+    // unidad de negocio de la categoría (script 76: menu_publico trae unidad_negocio): las docenas se arman dentro de cada unidad de negocio.
     const catProd = cacheCategorias.find(c => Number(c.id) === Number(idCatProd));
-    lineasPedido.push({ cantidad, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena, grupo: grupoDeVentas(catProd) });
+    lineasPedido.push({ cantidad, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena, unidadNegocio: unidadDeNegocio(catProd) });
 
     listaItems.push({
       id: p.id,
@@ -630,13 +632,13 @@ function renderizarResumenEnModalCliente() {
   // Subtotal y descuento (solo si hay descuento por docena). Son valores ya calculados en precios.js.
   if (resumen.descuentoTotal > 0) {
     html += `<div class="fila-calculo"><span>Subtotal</span><span>${formatoPesos(resumen.subtotalSinDescuento)}</span></div>`;
-    // Un renglón por grupo con descuento (script 75: cada grupo tiene su docena y su descuento). Con un solo
-    // grupo se ve igual que siempre; con varios se aclara a qué grupo corresponde cada uno.
-    const variosGrupos = resumen.descuentos.length > 1;
+    // Un renglón por unidad de negocio con descuento (script 75: cada una tiene su docena y su descuento). Con un solo
+    // unidad de negocio se ve igual que siempre; con varias se aclara a cuál corresponde cada uno.
+    const variasUnidadesNegocio = resumen.descuentos.length > 1;
     resumen.descuentos.forEach(d => {
       html += `
       <div class="fila-desc">
-        <span><i class="fas fa-tag mr-1" aria-hidden="true"></i> Descuento por docena${variosGrupos ? ' · ' + esc(titularGrupo(d.grupo)) : ''}
+        <span><i class="fas fa-tag mr-1" aria-hidden="true"></i> Descuento por docena${variasUnidadesNegocio ? ' · ' + esc(titularNombre(d.unidadNegocio)) : ''}
           <small class="d-block">${d.docenas === 1 ? '1 docena promocional' : d.docenas + ' docenas promocionales'}</small></span>
         <span>-${formatoPesos(d.descuento)}</span>
       </div>`;

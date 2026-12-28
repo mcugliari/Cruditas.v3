@@ -6,16 +6,12 @@
 //   Ventana "Categorías de productos" (#modal-categorias-producto), que se abre con el botón
 //   "Categorías" de la pantalla Gestión de Productos. Trabaja sobre TB_BCATEGORIAS
 //   (Empanada, Canastita, Pizza simple...). Permite:
-//     - crear una categoría nueva,
-//     - cambiar su nombre,
-//     - cambiar su SECCIÓN (columna grupo): dónde se muestra la categoría al tomar el pedido
-//       (las solapas del POS y los bloques del formulario web), y
-//     - cambiar su GRUPO DE VENTAS (columna grupo_caja, script 46): cómo se suman sus ventas. Si se deja
-//       vacío, el grupo es igual a la sección; las categorías con el mismo grupo se suman en una sola fila,
-//       tanto en "Ventas por grupo" del cierre de caja como en Ventas por Período y en las tarjetas del
-//       Resumen de Ventas por Producto.
-//   Vocabulario en pantalla (desde el 26/11/2026): "Sección" y "Grupo (de ventas)". Los nombres técnicos
-//   de la base (grupo, grupo_caja, grupo_recuento) no cambian.
+//     - crear una categoría nueva y cambiar su nombre,
+//     - elegir su SECCIÓN DEL MENÚ (id_seccion): dónde se muestra al tomar el pedido, y
+//     - elegir su UNIDAD DE NEGOCIO (id_unidad_negocio): cómo se suman sus ventas y dentro de qué se arman las docenas,
+//     - crear y renombrar secciones y unidades (TB_BSECCIONES y TB_BUNIDADES_NEGOCIO).
+//   La base guarda solo los ids y bloquea cambiar la unidad de negocio de una categoría con ventas
+//   (scripts 81 y 83).
 //   NO borra categorías: tienen productos y pedidos detrás (y no tienen "activo"). Las categorías
 //   internas del sistema (Bonificación, id 99 / grupo SISTEMA) no se muestran ni se tocan.
 //
@@ -25,15 +21,24 @@
 //     refresca esa pantalla. Así este archivo NO importa a productos.js (evita la dependencia circular).
 //   - Al guardar actualiza el caché de categorías (state.js) que usan el select de productos y el POS.
 //
-// REQUIERE el script 46 (columna grupo_caja). Quien escribe en TB_BCATEGORIAS: solo el Dueño.
+// REQUIERE el script 81. Quien escribe en estas tablas: solo el Dueño.
 // =============================================================================
 
 import { supabaseAdmin } from './config.js';
 import { setCacheCategorias } from './state.js';
-import { mostrarNotificacion, esc, mensajeErrorBD } from './utils.js';
+import { cargarCategorias } from './catalogo.js';
+import { mostrarNotificacion, esc, mensajeErrorFuncion } from './utils.js';
 
 // Todas las categorías de la última carga (incluidas las del sistema, que se necesitan para el caché).
 let categorias = [];
+// Secciones y unidades de la última carga: { seccion: [{id, nombre}], unidad: [...] }.
+const maestros = { seccion: [], unidad: [] };
+const TIPOS = {
+  seccion: { tabla: 'TB_BSECCIONES', titulo: 'Secciones del menú', entidad: 'sección' },
+  unidad:  { tabla: 'TB_BUNIDADES_NEGOCIO', titulo: 'Unidades de negocio', entidad: 'unidad de negocio' }
+};
+// Nombres internos: no se ofrecen ni se pueden renombrar.
+const esInterno = (m) => m.nombre === 'SISTEMA' || m.nombre === 'OTROS';
 // Función que refresca la pantalla de Productos (la registra productos.js).
 let alCambiar = null;
 
@@ -44,7 +49,7 @@ export function registrarAlCambiarCategoriasProductos(funcion) {
 // Categorías internas del sistema: no se muestran ni se editan (mismo criterio que productos.js).
 function esCategoriaSistema(cat) {
   if (!cat) return false;
-  return Number(cat.id) === 99 || String(cat.grupo || '').trim().toUpperCase() === 'SISTEMA';
+  return Number(cat.id) === 99 || String(cat.seccion || '').trim().toUpperCase() === 'SISTEMA';
 }
 
 // Compara nombres sin tildes ni mayúsculas: "Pizza" y "pizza " son la misma.
@@ -52,78 +57,129 @@ function normalizar(texto) {
   return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
 
-// Los grupos se guardan en mayúsculas y con un solo espacio entre palabras (como los que ya existen),
-// para que "Empanadas" y "EMPANADAS " no se vean como dos grupos distintos.
-function normalizarGrupo(texto) {
+// Secciones y unidades se guardan en mayúsculas y con un solo espacio (la base exige mayúsculas).
+function normalizarNombreMaestro(texto) {
   return String(texto || '').trim().replace(/\s+/g, ' ').toUpperCase();
 }
 
 // -----------------------------------------------------------------------------
 // validarCategoria  (interna, sin pantalla: se puede probar sola)
-//   Controla lo escrito en el formulario.
-//   Recibe: datos -> { id, nombre, grupo, grupoCaja } (textos tal como se escribieron)
-//           existentes -> lista de categorías ya cargadas
-//   Devuelve { error } con un texto para mostrar, o { payload } listo para guardar:
-//           { nombre, grupo, grupo_caja }  (grupo = sección; grupo_caja = grupo de ventas, null si se dejó vacío)
+//   Recibe: datos -> { id, nombre, idSeccion, idUnidad }; existentes -> categorías ya cargadas
+//   Devuelve { error } o { payload: { nombre, id_seccion, id_unidad_negocio } }
 // -----------------------------------------------------------------------------
 export function validarCategoria(datos, existentes) {
   const nombre = String(datos.nombre || '').trim().replace(/\s+/g, ' ');
-  const grupo = normalizarGrupo(datos.grupo);
-  const grupoCaja = normalizarGrupo(datos.grupoCaja);
 
   if (nombre.length < 2) return { error: 'El nombre es obligatorio (mínimo 2 letras).' };
   if (nombre.length > 80) return { error: 'El nombre es demasiado largo (máximo 80 letras).' };
-  if (grupo === '') return { error: 'Indicá la sección donde se muestra la categoría al tomar el pedido (por ejemplo, la de una categoría parecida).' };
-  if (grupo.length > 50 || grupoCaja.length > 50) return { error: 'La sección y el grupo pueden tener hasta 50 letras.' };
-  if (grupo === 'SISTEMA' || grupoCaja === 'SISTEMA') return { error: '"SISTEMA" es un grupo interno: elegí otro nombre.' };
+  if (!Number(datos.idSeccion)) return { error: 'Elegí la sección del menú.' };
+  if (!Number(datos.idUnidad)) return { error: 'Elegí la unidad de negocio.' };
 
   const repetida = (existentes || []).some(c =>
     String(c.id) !== String(datos.id || '') && normalizar(c.nombre) === normalizar(nombre));
   if (repetida) return { error: 'Ya existe una categoría con ese nombre.' };
 
-  return { payload: { nombre, grupo, grupo_caja: grupoCaja === '' ? null : grupoCaja } };
+  return { payload: { nombre, id_seccion: Number(datos.idSeccion), id_unidad_negocio: Number(datos.idUnidad) } };
 }
 
 // Deja el formulario en modo "nueva categoría".
 function prepararFormulario() {
   document.getElementById('catprod-id').value = '';
   document.getElementById('catprod-nombre').value = '';
-  document.getElementById('catprod-grupo').value = '';
-  document.getElementById('catprod-grupo-caja').value = '';
+  document.getElementById('catprod-seccion').value = '';
+  document.getElementById('catprod-unidad').value = '';
   document.getElementById('catprod-label').innerText = 'Nueva categoría';
   document.getElementById('btn-guardar-catprod').innerText = 'Agregar';
   document.getElementById('catprod-cancelar-wrap').classList.add('d-none');
 }
 
-// Sugerencias de grupo (lista desplegable del campo): los que ya existen, así no se escriben dos veces distinto.
-function llenarSugerenciasGrupos() {
-  const visibles = categorias.filter(c => !esCategoriaSistema(c));
-  const grupos = new Set();
-  visibles.forEach(c => {
-    if (c.grupo) grupos.add(normalizarGrupo(c.grupo));
-    if (c.grupo_caja) grupos.add(normalizarGrupo(c.grupo_caja));
-  });
-  document.getElementById('catprod-sugerencias').innerHTML =
-    [...grupos].sort().map(g => `<option value="${esc(g)}"></option>`).join('');
+const nombreDe = (tipo, id) => maestros[tipo].find(m => Number(m.id) === Number(id))?.nombre || '';
+
+// Llena un desplegable conservando lo que ya estaba elegido.
+function llenarSelect(tipo) {
+  const sel = document.getElementById(`catprod-${tipo}`);
+  const actual = sel.value;
+  sel.innerHTML = '<option value="">Elegí una…</option>' + maestros[tipo].filter(m => !esInterno(m))
+    .map(m => `<option value="${m.id}">${esc(m.nombre)}</option>`).join('');
+  sel.value = actual;
+}
+
+// Lista de secciones o unidades con "Renombrar" y, abajo, el alta. `editando` = id de la fila abierta.
+function dibujarMaestro(tipo, editando = null) {
+  const { titulo, entidad } = TIPOS[tipo];
+  const fila = (m) => Number(m.id) === Number(editando) ? `
+      <div class="input-group mb-2">
+        <input type="text" class="form-control" maxlength="50" value="${esc(m.nombre)}" data-nombre-maestro="${tipo}" aria-label="Nuevo nombre">
+        <div class="input-group-append">
+          <button type="button" class="btn btn-warning" data-maestro="guardar" data-tipo="${tipo}" data-id="${m.id}"><i class="fas fa-check mr-1"></i>Guardar</button>
+          <button type="button" class="btn btn-secondary" data-maestro="cancelar" data-tipo="${tipo}"><i class="fas fa-times mr-1"></i>Cancelar</button>
+        </div>
+      </div>` : `
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="font-weight-bold">${esc(m.nombre)}</span>
+        <button type="button" class="btn btn-accion btn-accion-editar" data-maestro="renombrar" data-tipo="${tipo}" data-id="${m.id}"><i class="fas fa-pen mr-1"></i>Renombrar</button>
+      </div>`;
+
+  document.getElementById(`catprod-maestro-${tipo}`).innerHTML = `
+    <h6 class="font-weight-bold">${titulo}</h6>
+    ${maestros[tipo].filter(m => !esInterno(m)).map(fila).join('')}
+    <div class="input-group mt-2 mb-3">
+      <input type="text" class="form-control" maxlength="50" placeholder="Nueva ${entidad}" data-alta-maestro="${tipo}" aria-label="Nueva ${entidad}">
+      <div class="input-group-append">
+        <button type="button" class="btn btn-outline-dark" data-maestro="agregar" data-tipo="${tipo}"><i class="fas fa-plus mr-1"></i>Agregar</button>
+      </div>
+    </div>`;
+}
+
+async function cargarMaestros() {
+  for (const tipo of Object.keys(TIPOS)) {
+    const { data, error } = await supabaseAdmin.from(TIPOS[tipo].tabla).select('id, nombre').order('nombre');
+    if (error) {
+      mostrarNotificacion(mensajeErrorFuncion(error, TIPOS[tipo].entidad), 'danger');
+      return;
+    }
+    maestros[tipo] = data || [];
+    llenarSelect(tipo);
+    dibujarMaestro(tipo);
+  }
+}
+
+// Alta (sin id) o cambio de nombre (con id) de una sección o unidad.
+async function guardarMaestro(tipo, id, texto, boton) {
+  const { tabla, entidad } = TIPOS[tipo];
+  const nombre = normalizarNombreMaestro(texto);
+  if (nombre.length < 2 || nombre.length > 50) {
+    mostrarNotificacion('El nombre tiene que tener entre 2 y 50 letras.', 'warning');
+    return;
+  }
+  boton.disabled = true;
+  const { error } = id
+    ? await supabaseAdmin.from(tabla).update({ nombre }).eq('id', id)
+    : await supabaseAdmin.from(tabla).insert([{ nombre }]);
+  if (error) {
+    boton.disabled = false;
+    mostrarNotificacion(mensajeErrorFuncion(error, entidad), 'danger');
+    return;
+  }
+  mostrarNotificacion(id ? 'Nombre cambiado.' : 'Agregado.');
+  await cargarCategoriasProducto();        // los nombres se ven también en la tabla y en el caché
+  if (alCambiar) await alCambiar();
 }
 
 async function cargarCategoriasProducto() {
   const tbody = document.getElementById('tabla-catprod-body');
 
-  const { data, error } = await supabaseAdmin
-    .from('TB_BCATEGORIAS')
-    .select('*')
-    .order('id', { ascending: true });
+  const { data, error } = await cargarCategorias('id');
 
   if (error) {
-    tbody.innerHTML = `<tr><td colspan="4" class="text-danger text-center">${esc(mensajeErrorBD(error, 'categoría'))}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="text-danger text-center">${esc(mensajeErrorFuncion(error, 'categoría'))}</td></tr>`;
     return false;
   }
 
   categorias = data || [];
   // El caché lo usan el select de productos y el POS (necesitan TODAS, incluida la del sistema).
   setCacheCategorias(categorias);
-  llenarSugerenciasGrupos();
+  await cargarMaestros();
 
   const visibles = categorias.filter(c => !esCategoriaSistema(c));
   if (visibles.length === 0) {
@@ -132,15 +188,11 @@ async function cargarCategoriasProducto() {
   }
 
   tbody.innerHTML = visibles.map(c => {
-    const grupo = c.grupo ? esc(normalizarGrupo(c.grupo)) : '<span class="text-muted">—</span>';
-    const grupoCaja = c.grupo_caja
-      ? `<span class="badge badge-warning">${esc(normalizarGrupo(c.grupo_caja))}</span>`
-      : `<span class="text-muted small">igual que la sección</span>`;
     return `
       <tr>
         <td class="font-weight-bold">${esc(c.nombre)}</td>
-        <td>${grupo}</td>
-        <td>${grupoCaja}</td>
+        <td>${esc(nombreDe('seccion', c.id_seccion))}</td>
+        <td>${esc(nombreDe('unidad', c.id_unidad_negocio))}</td>
         <td class="text-center">
           <button type="button" class="btn btn-accion btn-accion-editar" title="Editar"
                   data-catprod="editar" data-id="${c.id}"><i class="fas fa-edit"></i> Editar</button>
@@ -161,8 +213,8 @@ function editarCategoriaProducto(id) {
   if (!cat || esCategoriaSistema(cat)) return;
   document.getElementById('catprod-id').value = cat.id;
   document.getElementById('catprod-nombre').value = cat.nombre || '';
-  document.getElementById('catprod-grupo').value = cat.grupo ? normalizarGrupo(cat.grupo) : '';
-  document.getElementById('catprod-grupo-caja').value = cat.grupo_caja ? normalizarGrupo(cat.grupo_caja) : '';
+  document.getElementById('catprod-seccion').value = cat.id_seccion;
+  document.getElementById('catprod-unidad').value = cat.id_unidad_negocio;
   document.getElementById('catprod-label').innerText = 'Editar categoría';
   document.getElementById('btn-guardar-catprod').innerText = 'Guardar';
   document.getElementById('catprod-cancelar-wrap').classList.remove('d-none');
@@ -177,8 +229,8 @@ async function guardarCategoriaProducto(event) {
   const r = validarCategoria({
     id,
     nombre: document.getElementById('catprod-nombre').value,
-    grupo: document.getElementById('catprod-grupo').value,
-    grupoCaja: document.getElementById('catprod-grupo-caja').value
+    idSeccion: document.getElementById('catprod-seccion').value,
+    idUnidad: document.getElementById('catprod-unidad').value
   }, categorias);
   if (r.error) {
     mostrarNotificacion(r.error, 'warning');
@@ -192,7 +244,7 @@ async function guardarCategoriaProducto(event) {
       : await supabaseAdmin.from('TB_BCATEGORIAS').insert([r.payload]);
 
     if (resultado.error) {
-      mostrarNotificacion(mensajeErrorBD(resultado.error, 'categoría'), 'danger');
+      mostrarNotificacion(mensajeErrorFuncion(resultado.error, 'categoría'), 'danger');
       return;
     }
 
@@ -219,6 +271,15 @@ document.addEventListener('click', (e) => {
   }
   const editar = e.target.closest('[data-catprod="editar"]');
   if (editar) editarCategoriaProducto(editar.dataset.id);
+
+  const boton = e.target.closest('[data-maestro]');
+  if (!boton) return;
+  const { maestro, tipo, id } = boton.dataset;
+  const lugar = document.getElementById(`catprod-maestro-${tipo}`);
+  if (maestro === 'renombrar') dibujarMaestro(tipo, id);
+  else if (maestro === 'cancelar') dibujarMaestro(tipo);
+  else if (maestro === 'guardar') guardarMaestro(tipo, id, lugar.querySelector('[data-nombre-maestro]').value, boton);
+  else guardarMaestro(tipo, null, lugar.querySelector('[data-alta-maestro]').value, boton);
 });
 
 document.addEventListener('submit', (e) => {

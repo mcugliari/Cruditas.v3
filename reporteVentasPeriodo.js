@@ -1,6 +1,6 @@
 import { supabaseAdmin } from './config.js';
 import { mostrarNotificacion, obtenerFechaActualISO, esc, mensajeErrorFuncion } from './utils.js';
-import { cargarDocenasPorGrupo, docenasDelGrupo } from './docenasGrupo.js';
+import { cargarDocenasPorUnidadNegocio, docenasDeUnidadNegocio } from './docenasUnidadNegocio.js';
 
 // =============================================================================
 // Ventas por Período (pantalla #sec-ventas-periodo)
@@ -8,12 +8,12 @@ import { cargarDocenasPorGrupo, docenasDelGrupo } from './docenasGrupo.js';
 //   Etapa 2: solapa "Por día, semana y mes", vista Cobrado (plata) -> función ventas_por_periodo (script 67).
 //   Etapa 3: la misma solapa suma la vista Entregado (cantidades, sin importes) -> función entregas_por_periodo (script 68).
 //            Cobrado y Entregado no se mezclan: la plata va por fecha de pago y las unidades por fecha de entrega (D29/D30).
-//   Etapa 4: selector "Grupo" (cómo se suman las ventas; ej.: EMPANADAS incluye las canastitas) en las dos vistas -> parámetro p_grupo (script 69).
-//            Vocabulario en pantalla (desde el 26/11/2026): "Sección" = dónde se muestra la categoría al tomar el pedido (columna grupo);
-//            "Grupo" = cómo se suman las ventas (grupo_caja / grupo_recuento). Los nombres técnicos de la base no cambian.
-//            Con "Todos los grupos" se suma una tabla con una fila por grupo (resumen_grupos_cobrado / _entregado).
-//   Etapa 5: "Comparativo por grupo y período": una columna por grupo para comparar, por ejemplo, las unidades de
-//            empanadas de una semana contra otra. No usa funciones nuevas: pide el mismo reporte filtrado por cada grupo.
+//   Etapa 4: selector "Unidad de negocio" (cómo se suman las ventas; ej.: EMPANADAS incluye las canastitas) en las dos vistas -> parámetro p_unidad_negocio (script 69).
+//            Vocabulario en pantalla: "Sección del menú" = dónde se muestra la categoría al tomar el pedido;
+//            "Unidad de negocio" = cómo se suman las ventas.
+//            Con todas las unidades de negocio se suma una tabla con una fila por unidad de negocio (resumen_por_unidad_negocio_cobrado / _entregado).
+//   Etapa 5: "Comparativo por unidad de negocio y período": una columna por unidad de negocio para comparar, por ejemplo, las unidades de
+//            empanadas de una semana contra otra. No usa funciones nuevas: pide el mismo reporte filtrado por cada unidad de negocio.
 //   Las próximas solapas (día/semana/mes, canal, día de semana y hora) se suman acá, cada una con su función.
 //
 // Criterio de fecha: la del PAGO (igual que la solapa "Cobrado" de Ventas por Producto).
@@ -45,7 +45,7 @@ export async function inicializarVentasPeriodo() {
   if (inputDesde && !inputDesde.value) inputDesde.value = hoy;
   if (inputHasta && !inputHasta.value) inputHasta.value = hoy;
 
-  if (vistaActual === 'PERIODO') cargarGruposRecuento();
+  if (vistaActual === 'PERIODO') cargarUnidadesNegocio();
   await consultarVistaActiva();
 }
 
@@ -90,9 +90,9 @@ function cambiarVista(vista) {
   document.getElementById('panel-per-periodo')?.classList.toggle('d-none', vista !== 'PERIODO');
   // El selector "Agrupar por" solo tiene sentido en la solapa por período.
   document.getElementById('grupo-per-agrupar')?.classList.toggle('d-none', vista !== 'PERIODO');
-  // El selector "Grupo" tampoco aplica a "Por medio de pago".
+  // El selector "Unidad de negocio" tampoco aplica a "Por medio de pago".
   document.getElementById('grupo-per-grupo')?.classList.toggle('d-none', vista !== 'PERIODO');
-  if (vista === 'PERIODO') cargarGruposRecuento();
+  if (vista === 'PERIODO') cargarUnidadesNegocio();
   // Las tarjetas de arriba son de la vista anterior: se limpian hasta que llegue la consulta nueva.
   const cont = document.getElementById('contenedor-kpis-periodo');
   if (cont) cont.innerHTML = '';
@@ -282,31 +282,31 @@ function variacion(actual, anterior, formato) {
   };
 }
 
-// Grupo elegido en el selector ('' = todos los grupos).
-const grupoElegido = () => (document.getElementById('filtro-per-grupo')?.value || '').trim();
-const sufijoGrupo = (grupo) => (grupo ? ` · ${grupo}` : '');
+// Unidad de negocio elegida en el selector ('' = todas las unidades de negocio).
+const unidadNegocioElegida = () => (document.getElementById('filtro-per-grupo')?.value || '').trim();
+const sufijoUnidadNegocio = (unidadNegocio) => (unidadNegocio ? ` · ${unidadNegocio}` : '');
 
-// Llena el selector "Grupo" con los grupos que salen de las categorías (función grupos_recuento, script 69).
+// Llena el selector "Unidad de negocio" con las unidades de negocio que salen de las categorías (función listar_unidades_negocio, script 69).
 // Conserva la opción elegida si sigue existiendo. Si falla, el reporte sigue andando con "Todos".
-async function cargarGruposRecuento() {
+async function cargarUnidadesNegocio() {
   const sel = document.getElementById('filtro-per-grupo');
   if (!sel) return;
-  const { data, error } = await supabaseAdmin.rpc('grupos_recuento');
+  const { data, error } = await supabaseAdmin.rpc('listar_unidades_negocio');
   if (error) {
-    mostrarNotificacion('No se pudo cargar la lista de grupos: ' + mensajeErrorFuncion(error, 'reporte'), 'warning');
+    mostrarNotificacion('No se pudo cargar la lista de unidades de negocio: ' + mensajeErrorFuncion(error, 'reporte'), 'warning');
     return;
   }
   const actual = sel.value;
-  sel.innerHTML = '<option value="">Todos los grupos</option>' +
-    (data || []).map(g => `<option value="${esc(g.r_grupo)}">${esc(g.r_grupo)}</option>`).join('');
-  sel.value = actual;   // si ya no existe, el navegador vuelve a "Todos los grupos"
+  sel.innerHTML = '<option value="">Todas las unidades</option>' +
+    (data || []).map(g => `<option value="${esc(g.r_unidad_negocio)}">${esc(g.r_unidad_negocio)}</option>`).join('');
+  sel.value = actual;   // si ya no existe, el navegador vuelve a todas las unidades de negocio
 }
 
 export async function generarVentasPorPeriodo() {
   const fDesde = document.getElementById('filtro-per-fecha-desde')?.value;
   const fHasta = document.getElementById('filtro-per-fecha-hasta')?.value;
   const agrupar = document.getElementById('filtro-per-agrupar')?.value || 'dia';
-  const grupo = grupoElegido();
+  const unidadNegocio = unidadNegocioElegida();
 
   if (!fDesde || !fHasta) {
     mostrarNotificacion('Seleccioná un rango de fechas válido.', 'warning');
@@ -318,18 +318,18 @@ export async function generarVentasPorPeriodo() {
   }
 
   const ant = rangoAnterior(fDesde, fHasta);
-  const args = (d, h, agr) => ({ p_desde: d, p_hasta: h, p_agrupar: agr, p_grupo: grupo || null });
-  const [rFilas, rTotal, rPrev, rGrupos] = await Promise.all([
+  const args = (d, h, agr) => ({ p_desde: d, p_hasta: h, p_agrupar: agr, p_unidad_negocio: unidadNegocio || null });
+  const [rFilas, rTotal, rPrev, rUnidadesNegocio] = await Promise.all([
     supabaseAdmin.rpc('ventas_por_periodo', args(fDesde, fHasta, agrupar)),
     supabaseAdmin.rpc('ventas_por_periodo', args(fDesde, fHasta, 'total')),
     supabaseAdmin.rpc('ventas_por_periodo', args(ant.desde, ant.hasta, 'total')),
-    // El resumen por grupo solo se pide con "Todos los grupos" (con un grupo elegido sobra).
-    grupo
+    // El resumen por unidad de negocio solo se pide con todas las unidades de negocio (con una unidad de negocio elegida sobra).
+    unidadNegocio
       ? Promise.resolve({ data: null, error: null })
-      : supabaseAdmin.rpc('resumen_grupos_cobrado', { p_desde: fDesde, p_hasta: fHasta })
+      : supabaseAdmin.rpc('resumen_por_unidad_negocio_cobrado', { p_desde: fDesde, p_hasta: fHasta })
   ]);
 
-  const error = rFilas.error || rTotal.error || rPrev.error || rGrupos.error;
+  const error = rFilas.error || rTotal.error || rPrev.error || rUnidadesNegocio.error;
   if (error) {
     mostrarNotificacion('Error al consultar las ventas por período: ' + mensajeErrorFuncion(error, 'reporte'), 'danger');
     return;
@@ -337,29 +337,29 @@ export async function generarVentasPorPeriodo() {
 
   // 'total' devuelve una sola fila, o ninguna si no hubo pagos en el rango.
   const total = rTotal.data?.[0] ?? null;
-  dibujarPeriodo(rFilas.data || [], total, rPrev.data?.[0] ?? null, agrupar, ant, grupo);
-  dibujarResumenGruposCobrado(grupo ? null : (rGruposDatos(rGrupos)), total);
-  if (grupo || !total) limpiarComparativo('cobrado');
-  else await dibujarComparativo('cobrado', rGruposDatos(rGrupos), rFilas.data || [], fDesde, fHasta, agrupar);
+  dibujarPeriodo(rFilas.data || [], total, rPrev.data?.[0] ?? null, agrupar, ant, unidadNegocio);
+  dibujarResumenUnidadesNegocioCobrado(unidadNegocio ? null : (filasDeRespuesta(rUnidadesNegocio)), total);
+  if (unidadNegocio || !total) limpiarComparativo('cobrado');
+  else await dibujarComparativo('cobrado', filasDeRespuesta(rUnidadesNegocio), rFilas.data || [], fDesde, fHasta, agrupar);
 }
 
-function dibujarPeriodo(filas, total, prev, agrupar, ant, grupo = '') {
+function dibujarPeriodo(filas, total, prev, agrupar, ant, unidadNegocio = '') {
   const tbody = document.getElementById('tbody-ventas-periodo');
   const tfoot = document.getElementById('tfoot-ventas-periodo');
   const cont = document.getElementById('contenedor-kpis-periodo');
   if (!tbody) return;
 
-  document.getElementById('nota-pp-grupo')?.classList.toggle('d-none', !grupo);
-  // La columna "Traspasos" solo aparece con un grupo elegido y si algún período tiene traspasos
-  // (sin grupo los traspasos no se cuentan: su efecto neto es cero).
-  const hayTrasp = Boolean(grupo) && filas.some(f => Math.abs(Number(f.r_traspasos || 0)) >= 0.005);
+  document.getElementById('nota-pp-grupo')?.classList.toggle('d-none', !unidadNegocio);
+  // La columna "Traspasos" solo aparece con una unidad de negocio elegida y si algún período tiene traspasos
+  // (sin unidad de negocio los traspasos no se cuentan: su efecto neto es cero).
+  const hayTrasp = Boolean(unidadNegocio) && filas.some(f => Math.abs(Number(f.r_traspasos || 0)) >= 0.005);
   document.getElementById('th-pp-traspasos')?.classList.toggle('d-none', !hayTrasp);
   document.getElementById('td-pp-traspasos')?.classList.toggle('d-none', !hayTrasp);
 
   // Sin pagos en el rango: no hay nada que comparar.
   if (filas.length === 0 || !total) {
     tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">No hay cobros ni devoluciones en el rango seleccionado' +
-      (grupo ? ' para el grupo ' + esc(grupo) : '') + '.</td></tr>';
+      (unidadNegocio ? ' para la unidad de negocio ' + esc(unidadNegocio) : '') + '.</td></tr>';
     if (tfoot) tfoot.style.display = 'none';
     if (cont) cont.innerHTML = '';
     return;
@@ -393,7 +393,7 @@ function dibujarPeriodo(filas, total, prev, agrupar, ant, grupo = '') {
   // Si el período anterior no tuvo pagos, 'prev' es null y se avisa en lugar de inventar una comparación.
   if (cont) {
     const comp = (actual, anterior, formato) => variacion(actual, prev ? anterior : null, formato);
-    const sufijo = sufijoGrupo(grupo);
+    const sufijo = sufijoUnidadNegocio(unidadNegocio);
     const tarjeta = (titulo, valor, icono, color, v) => `
       <div class="col-md-4 col-sm-6 mb-2">
         <div class="info-box bg-light border">
@@ -406,7 +406,7 @@ function dibujarPeriodo(filas, total, prev, agrupar, ant, grupo = '') {
         </div>
       </div>`;
     cont.innerHTML = `
-      <p class="small text-muted mb-1">${grupo ? 'Grupo ' + esc(grupo) + '. ' : ''}Comparado con el período anterior (${fechaLarga(ant.desde)} al ${fechaLarga(ant.hasta)}).</p>
+      <p class="small text-muted mb-1">${unidadNegocio ? 'Unidad de negocio ' + esc(unidadNegocio) + '. ' : ''}Comparado con el período anterior (${fechaLarga(ant.desde)} al ${fechaLarga(ant.hasta)}).</p>
       <div class="row mb-3">
         ${tarjeta('Total cobrado (neto)' + sufijo, formatearPesos(total.r_neto), 'fa-cash-register', 'bg-success',
                   comp(total.r_neto, prev?.r_neto, formatearPesos))}
@@ -418,9 +418,9 @@ function dibujarPeriodo(filas, total, prev, agrupar, ant, grupo = '') {
   }
 }
 
-// Tabla "Por grupo" (solo con "Todos los grupos"): una fila por grupo del rango completo.
-// filas = null cuando hay un grupo elegido: la tabla se oculta. El % es sobre el neto total.
-function dibujarResumenGruposCobrado(filas, total) {
+// Tabla por unidad de negocio (solo con todas las unidades de negocio): una fila por unidad de negocio del rango completo.
+// filas = null cuando hay una unidad de negocio elegida: la tabla se oculta. El % es sobre el neto total.
+function dibujarResumenUnidadesNegocioCobrado(filas, total) {
   const cont = document.getElementById('resumen-grupos-cobrado');
   if (!cont) return;
   if (!filas || filas.length === 0 || !total) { cont.innerHTML = ''; return; }
@@ -432,12 +432,12 @@ function dibujarResumenGruposCobrado(filas, total) {
   const ordenadas = [...filas].sort((a, b) => Number(b.r_neto) - Number(a.r_neto));
 
   cont.innerHTML = `
-      <h5 class="font-weight-bold mb-2"><i class="fas fa-layer-group mr-1"></i> Por grupo</h5>
+      <h5 class="font-weight-bold mb-2"><i class="fas fa-layer-group mr-1"></i> Por unidad de negocio</h5>
       <div class="table-responsive">
         <table class="table table-bordered table-hover table-sm text-sm mb-0">
           <thead class="thead-dark">
             <tr>
-              <th>Grupo</th>
+              <th>Unidad de negocio</th>
               <th class="text-right">Cobros</th>
               <th class="text-right">Devoluciones</th>
               ${hayTrasp ? '<th class="text-right">Traspasos</th>' : ''}
@@ -449,7 +449,7 @@ function dibujarResumenGruposCobrado(filas, total) {
           <tbody>
             ${ordenadas.map(f => `
             <tr>
-              <td class="font-weight-bold">${esc(f.r_grupo)}</td>
+              <td class="font-weight-bold">${esc(f.r_unidad_negocio)}</td>
               <td class="text-right">${formatearPesos(f.r_cobros)}</td>
               <td class="text-right">${formatearPesos(f.r_devoluciones)}</td>
               ${hayTrasp ? `<td class="text-right">${formatearPesos(f.r_traspasos)}</td>` : ''}
@@ -471,7 +471,7 @@ function dibujarResumenGruposCobrado(filas, total) {
           </tfoot>
         </table>
       </div>
-      <p class="small text-muted mt-2 mb-0">Cada pago se reparte entre las líneas del pedido en proporción a lo cobrado; el descuento por docena va al grupo de los productos con docena del pedido. Un pedido con productos de más de un grupo cuenta como pedido en cada grupo, por eso los pedidos por grupo pueden sumar más que el total (el total de la fila final cuenta cada pedido una sola vez). La plata sí suma exacto.</p>`;
+      <p class="small text-muted mt-2 mb-0">Cada pago se reparte entre las líneas del pedido en proporción a lo cobrado; el descuento por docena va a su propia unidad de negocio. Un pedido con productos de más de una unidad cuenta como pedido en cada una, por eso los pedidos por unidad pueden sumar más que el total (el total de la fila final cuenta cada pedido una sola vez). La plata sí suma exacto.</p>`;
 }
 
 // =============================================================================
@@ -482,15 +482,15 @@ function dibujarResumenGruposCobrado(filas, total) {
 // =============================================================================
 
 // Docenas = unidades de productos que permiten docena / 12 (misma regla del resumen de ventas).
-// Se muestran SOLO si todos los productos del grupo permiten docena (con «Todos los grupos»: si lo cumplen todos
-// los grupos); si no, las celdas quedan vacías y la tarjeta «Docenas» no se dibuja (ver docenasGrupo.js).
+// Se muestran SOLO si todos los productos dla unidad de negocio permiten docena (con todas las unidades de negocio: si lo cumplen todas
+// las unidades de negocio); si no, las celdas quedan vacías y la tarjeta «Docenas» no se dibuja (ver docenasUnidadNegocio.js).
 // infoDocenas se actualiza en cada consulta de la vista Entregado; null = no se pudo leer el catálogo (sin docenas).
 let infoDocenas = null;
-// Con «Todos los grupos» el total de docenas viene sumado de todos los grupos. Es exacto (suma solo los grupos con
-// docena) mientras ningún grupo mezcle productos con y sin docena; con una mezcla no se puede separar y se deja vacío.
+// Con todas las unidades de negocio el total de docenas viene sumado de todas las unidades de negocio. Es exacto (suma solo las unidades de negocio con
+// docena) mientras ninguna unidad de negocio mezcle productos con y sin docena; con una mezcla no se puede separar y se deja vacío.
 const docenasTotalVisibles = () => infoDocenas?.alguno === true && infoDocenas.mezcla === false;
 const docenasParciales = () => docenasTotalVisibles() && infoDocenas.todos === false;
-const AVISO_DOCENAS = 'Las docenas suman solo los grupos en los que todos los productos permiten docena.';
+const AVISO_DOCENAS = 'Las docenas suman solo las unidades de negocio en las que todos los productos permiten docena.';
 const formatearDocenas = (n) =>
   Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 
@@ -516,7 +516,7 @@ export async function generarEntregasPorPeriodo() {
   const fDesde = document.getElementById('filtro-per-fecha-desde')?.value;
   const fHasta = document.getElementById('filtro-per-fecha-hasta')?.value;
   const agrupar = document.getElementById('filtro-per-agrupar')?.value || 'dia';
-  const grupo = grupoElegido();
+  const unidadNegocio = unidadNegocioElegida();
 
   if (!fDesde || !fHasta) {
     mostrarNotificacion('Seleccioná un rango de fechas válido.', 'warning');
@@ -528,20 +528,20 @@ export async function generarEntregasPorPeriodo() {
   }
 
   const ant = rangoAnterior(fDesde, fHasta);
-  const args = (d, h, agr) => ({ p_desde: d, p_hasta: h, p_agrupar: agr, p_grupo: grupo || null });
-  const [rFilas, rTotal, rPrev, rGrupos, rDocenas] = await Promise.all([
+  const args = (d, h, agr) => ({ p_desde: d, p_hasta: h, p_agrupar: agr, p_unidad_negocio: unidadNegocio || null });
+  const [rFilas, rTotal, rPrev, rUnidadesNegocio, rDocenas] = await Promise.all([
     supabaseAdmin.rpc('entregas_por_periodo', args(fDesde, fHasta, agrupar)),
     supabaseAdmin.rpc('entregas_por_periodo', args(fDesde, fHasta, 'total')),
     supabaseAdmin.rpc('entregas_por_periodo', args(ant.desde, ant.hasta, 'total')),
-    // El resumen por grupo solo se pide con "Todos los grupos" (con un grupo elegido sobra).
-    grupo
+    // El resumen por unidad de negocio solo se pide con todas las unidades de negocio (con una unidad de negocio elegida sobra).
+    unidadNegocio
       ? Promise.resolve({ data: null, error: null })
-      : supabaseAdmin.rpc('resumen_grupos_entregado', { p_desde: fDesde, p_hasta: fHasta }),
-    cargarDocenasPorGrupo()   // nunca falla: devuelve null si no pudo leer el catálogo
+      : supabaseAdmin.rpc('resumen_por_unidad_negocio_entregado', { p_desde: fDesde, p_hasta: fHasta }),
+    cargarDocenasPorUnidadNegocio()   // nunca falla: devuelve null si no pudo leer el catálogo
   ]);
   infoDocenas = rDocenas;
 
-  const error = rFilas.error || rTotal.error || rPrev.error || rGrupos.error;
+  const error = rFilas.error || rTotal.error || rPrev.error || rUnidadesNegocio.error;
   if (error) {
     mostrarNotificacion('Error al consultar las entregas por período: ' + mensajeErrorFuncion(error, 'reporte'), 'danger');
     return;
@@ -549,31 +549,31 @@ export async function generarEntregasPorPeriodo() {
 
   // 'total' devuelve una sola fila, o ninguna si no hubo entregas en el rango.
   const total = rTotal.data?.[0] ?? null;
-  dibujarEntregas(rFilas.data || [], total, rPrev.data?.[0] ?? null, agrupar, ant, grupo);
-  dibujarResumenGruposEntregado(grupo ? null : rGruposDatos(rGrupos), total);
-  if (grupo || !total) limpiarComparativo('entregado');
-  else await dibujarComparativo('entregado', rGruposDatos(rGrupos), rFilas.data || [], fDesde, fHasta, agrupar);
+  dibujarEntregas(rFilas.data || [], total, rPrev.data?.[0] ?? null, agrupar, ant, unidadNegocio);
+  dibujarResumenUnidadesNegocioEntregado(unidadNegocio ? null : filasDeRespuesta(rUnidadesNegocio), total);
+  if (unidadNegocio || !total) limpiarComparativo('entregado');
+  else await dibujarComparativo('entregado', filasDeRespuesta(rUnidadesNegocio), rFilas.data || [], fDesde, fHasta, agrupar);
 }
 
-function dibujarEntregas(filas, total, prev, agrupar, ant, grupo = '') {
+function dibujarEntregas(filas, total, prev, agrupar, ant, unidadNegocio = '') {
   const tbody = document.getElementById('tbody-entregas-periodo');
   const tfoot = document.getElementById('tfoot-entregas-periodo');
   const cont = document.getElementById('contenedor-kpis-periodo');
   if (!tbody) return;
 
-  document.getElementById('nota-ee-grupo')?.classList.toggle('d-none', !grupo);
+  document.getElementById('nota-ee-grupo')?.classList.toggle('d-none', !unidadNegocio);
 
   // Sin entregas en el rango: no hay nada que comparar.
   if (filas.length === 0 || !total) {
     tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">No hay pedidos entregados en el rango seleccionado' +
-      (grupo ? ' para el grupo ' + esc(grupo) : '') + '.</td></tr>';
+      (unidadNegocio ? ' para la unidad de negocio ' + esc(unidadNegocio) : '') + '.</td></tr>';
     if (tfoot) tfoot.style.display = 'none';
     if (cont) cont.innerHTML = '';
     return;
   }
 
-  // ¿Se muestran las docenas? Con un grupo elegido, las de ese grupo; con «Todos», solo si lo cumplen todos.
-  const verDocenas = grupo ? docenasDelGrupo(infoDocenas, grupo) : docenasTotalVisibles();
+  // ¿Se muestran las docenas? Con una unidad de negocio elegida, las de esa unidad de negocio; con todas, solo si lo cumplen todas.
+  const verDocenas = unidadNegocio ? docenasDeUnidadNegocio(infoDocenas, unidadNegocio) : docenasTotalVisibles();
 
   tbody.innerHTML = filas.map(f => `
       <tr>
@@ -595,7 +595,7 @@ function dibujarEntregas(filas, total, prev, agrupar, ant, grupo = '') {
     const comp = (actual, anterior, formato) => variacion(actual, prev ? anterior : null, formato);
     const docAct = Number(total.r_unidades_docena) / 12;
     const docAnt = prev ? Number(prev.r_unidades_docena) / 12 : null;
-    const sufijo = sufijoGrupo(grupo);
+    const sufijo = sufijoUnidadNegocio(unidadNegocio);
     const tarjeta = (titulo, valor, icono, color, v) => `
       <div class="col-md-4 col-sm-6 mb-2">
         <div class="info-box bg-light border">
@@ -608,7 +608,7 @@ function dibujarEntregas(filas, total, prev, agrupar, ant, grupo = '') {
         </div>
       </div>`;
     cont.innerHTML = `
-      <p class="small text-muted mb-1">${grupo ? 'Grupo ' + esc(grupo) + '. ' : ''}Comparado con el período anterior (${fechaLarga(ant.desde)} al ${fechaLarga(ant.hasta)}).${!grupo && docenasParciales() ? ' ' + AVISO_DOCENAS : ''}</p>
+      <p class="small text-muted mb-1">${unidadNegocio ? 'Unidad de negocio ' + esc(unidadNegocio) + '. ' : ''}Comparado con el período anterior (${fechaLarga(ant.desde)} al ${fechaLarga(ant.hasta)}).${!unidadNegocio && docenasParciales() ? ' ' + AVISO_DOCENAS : ''}</p>
       <div class="row mb-3">
         ${tarjeta('Pedidos entregados' + sufijo, formatearEntero(total.r_pedidos), 'fa-truck', 'bg-success',
                   comp(total.r_pedidos, prev?.r_pedidos, formatearEntero))}
@@ -620,9 +620,9 @@ function dibujarEntregas(filas, total, prev, agrupar, ant, grupo = '') {
   }
 }
 
-// Tabla "Por grupo" de la vista Entregado (solo con "Todos los grupos").
-// filas = null cuando hay un grupo elegido: la tabla se oculta. Sin importes.
-function dibujarResumenGruposEntregado(filas, total) {
+// Tabla por unidad de negocio de la vista Entregado (solo con todas las unidades de negocio).
+// filas = null cuando hay una unidad de negocio elegida: la tabla se oculta. Sin importes.
+function dibujarResumenUnidadesNegocioEntregado(filas, total) {
   const cont = document.getElementById('resumen-grupos-entregado');
   if (!cont) return;
   if (!filas || filas.length === 0 || !total) { cont.innerHTML = ''; return; }
@@ -631,12 +631,12 @@ function dibujarResumenGruposEntregado(filas, total) {
   const ordenadas = [...filas].sort((a, b) => Number(b.r_unidades) - Number(a.r_unidades));
 
   cont.innerHTML = `
-      <h5 class="font-weight-bold mb-2"><i class="fas fa-layer-group mr-1"></i> Por grupo</h5>
+      <h5 class="font-weight-bold mb-2"><i class="fas fa-layer-group mr-1"></i> Por unidad de negocio</h5>
       <div class="table-responsive">
         <table class="table table-bordered table-hover table-sm text-sm mb-0">
           <thead class="thead-dark">
             <tr>
-              <th>Grupo</th>
+              <th>Unidad de negocio</th>
               <th class="text-center">Pedidos entregados</th>
               <th class="text-center">Unidades</th>
               <th class="text-center">Docenas</th>
@@ -645,10 +645,10 @@ function dibujarResumenGruposEntregado(filas, total) {
           <tbody>
             ${ordenadas.map(f => `
             <tr>
-              <td class="font-weight-bold">${esc(f.r_grupo)}</td>
+              <td class="font-weight-bold">${esc(f.r_unidad_negocio)}</td>
               <td class="text-center">${formatearEntero(f.r_pedidos)}</td>
               <td class="text-center">${formatearEntero(f.r_unidades)}</td>
-              <td class="text-center">${docenasDelGrupo(infoDocenas, f.r_grupo) ? formatearDocenas(Number(f.r_unidades_docena) / 12) : ''}</td>
+              <td class="text-center">${docenasDeUnidadNegocio(infoDocenas, f.r_unidad_negocio) ? formatearDocenas(Number(f.r_unidades_docena) / 12) : ''}</td>
             </tr>`).join('')}
           </tbody>
           <tfoot class="bg-light font-weight-bold">
@@ -661,20 +661,20 @@ function dibujarResumenGruposEntregado(filas, total) {
           </tfoot>
         </table>
       </div>
-      <p class="small text-muted mt-2 mb-0">Un pedido con productos de más de un grupo cuenta como pedido entregado en cada grupo, por eso los pedidos por grupo pueden sumar más que el total (el total de la fila final cuenta cada pedido una sola vez). Las unidades y las docenas sí suman exacto.</p>`;
+      <p class="small text-muted mt-2 mb-0">Un pedido con productos de más de una unidad de negocio cuenta como pedido entregado en cada una, por eso los pedidos por unidad pueden sumar más que el total (el total de la fila final cuenta cada pedido una sola vez). Las unidades y las docenas sí suman exacto.</p>`;
 }
 
 // =============================================================================
-// Comparativo por grupo y período (solo con "Todos los grupos")
-//   Una fila por período (las mismas del reporte de arriba) y una columna por grupo,
+// Comparativo por unidad de negocio y período (solo con todas las unidades de negocio)
+//   Una fila por período (las mismas del reporte de arriba) y una columna por unidad de negocio,
 //   para comparar cuánto vendió cada subnegocio en una semana contra otra.
-//   Cobrado -> neto cobrado por grupo. Entregado -> unidades entregadas por grupo.
-//   No usa funciones nuevas: pide el MISMO reporte filtrado por cada grupo (ventas_por_periodo /
-//   entregas_por_periodo con p_grupo, ya probadas en la 69b) y lo cruza por período.
+//   Cobrado -> neto cobrado por unidad de negocio. Entregado -> unidades entregadas por unidad de negocio.
+//   No usa funciones nuevas: pide el MISMO reporte filtrado por cada unidad de negocio (ventas_por_periodo /
+//   entregas_por_periodo con p_unidad_negocio, ya probadas en la 69b) y lo cruza por período.
 //   Debajo de cada valor va la variación contra la fila anterior de la tabla.
 // =============================================================================
 
-const rGruposDatos = (r) => r?.data || [];
+const filasDeRespuesta = (r) => r?.data || [];
 
 // Cada consulta nueva invalida las anteriores: si una respuesta llega tarde, no pisa la pantalla actual.
 let secuenciaComparativo = 0;
@@ -695,14 +695,14 @@ function variacionCorta(actual, anterior) {
   return { texto: `${signo}${pct} %`, clase: dif > 0 ? 'text-success' : 'text-danger', icono: dif > 0 ? 'fa-arrow-up' : 'fa-arrow-down' };
 }
 
-async function dibujarComparativo(tipo, gruposResumen, filasGenerales, fDesde, fHasta, agrupar) {
+async function dibujarComparativo(tipo, resumenUnidadesNegocio, filasGenerales, fDesde, fHasta, agrupar) {
   const cont = document.getElementById('comparativo-grupos-' + tipo);
   if (!cont) return;
   limpiarComparativo(tipo);
   const seq = secuenciaComparativo;
 
-  const nombres = (gruposResumen || []).map(g => g.r_grupo);
-  // Con un solo grupo o un solo período no hay nada que comparar (ya está en las otras tablas).
+  const nombres = (resumenUnidadesNegocio || []).map(g => g.r_unidad_negocio);
+  // Con una sola unidad de negocio o un solo período no hay nada que comparar (ya está en las otras tablas).
   if (nombres.length < 2 || filasGenerales.length < 2) return;
 
   const esCobrado = tipo === 'cobrado';
@@ -711,21 +711,21 @@ async function dibujarComparativo(tipo, gruposResumen, filasGenerales, fDesde, f
   const formato = esCobrado ? formatearPesos : formatearEntero;
 
   const resp = await Promise.all(nombres.map(g =>
-    supabaseAdmin.rpc(funcion, { p_desde: fDesde, p_hasta: fHasta, p_agrupar: agrupar, p_grupo: g })));
+    supabaseAdmin.rpc(funcion, { p_desde: fDesde, p_hasta: fHasta, p_agrupar: agrupar, p_unidad_negocio: g })));
   if (seq !== secuenciaComparativo) return;   // llegó una consulta más nueva: se descarta esta
 
   const falla = resp.find(r => r.error);
   if (falla) {
     // No es grave: el resto del reporte ya está dibujado.
-    mostrarNotificacion('No se pudo armar el comparativo por grupo: ' + mensajeErrorFuncion(falla.error, 'reporte'), 'warning');
+    mostrarNotificacion('No se pudo armar el comparativo por unidad de negocio: ' + mensajeErrorFuncion(falla.error, 'reporte'), 'warning');
     return;
   }
 
-  // Valor de cada grupo por período (clave = primer día del período). Un grupo sin ventas en ese período vale 0.
-  const porGrupo = resp.map(r => new Map((r.data || []).map(f => [f.r_periodo_desde, valorDe(f)])));
+  // Valor de cada unidad de negocio por período (clave = primer día del período). Una unidad de negocio sin ventas en ese período vale 0.
+  const porUnidadNegocio = resp.map(r => new Map((r.data || []).map(f => [f.r_periodo_desde, valorDe(f)])));
   const filas = filasGenerales.map(f => ({
     etiqueta: etiquetaPeriodo(f, agrupar),
-    celdas: nombres.map((_, i) => porGrupo[i].get(f.r_periodo_desde) ?? 0),
+    celdas: nombres.map((_, i) => porUnidadNegocio[i].get(f.r_periodo_desde) ?? 0),
     total: valorDe(f)
   }));
 
@@ -737,8 +737,8 @@ async function dibujarComparativo(tipo, gruposResumen, filasGenerales, fDesde, f
   const sumaTotal = filas.reduce((s, f) => s + f.total, 0);
 
   cont.innerHTML = `
-      <h5 class="font-weight-bold mb-1"><i class="fas fa-chart-column mr-1"></i> Comparativo por grupo y período</h5>
-      <p class="small text-muted mb-2">${esCobrado ? 'Neto cobrado' : 'Unidades entregadas'} de cada grupo en cada período. Debajo de cada valor, la variación contra la fila anterior de la tabla (solo se listan períodos con movimiento).</p>
+      <h5 class="font-weight-bold mb-1"><i class="fas fa-chart-column mr-1"></i> Comparativo por unidad de negocio y período</h5>
+      <p class="small text-muted mb-2">${esCobrado ? 'Neto cobrado' : 'Unidades entregadas'} de cada unidad de negocio en cada período. Debajo de cada valor, la variación contra la fila anterior de la tabla (solo se listan períodos con movimiento).</p>
       <div class="table-responsive">
         <table class="table table-bordered table-hover table-sm text-sm mb-0">
           <thead class="thead-dark">

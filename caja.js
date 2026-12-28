@@ -17,8 +17,8 @@
 //   5) Cajón y reservas (script 44): si hay cuentas de reserva, al cerrar se indica cuánto QUEDA
 //      en el cajón para mañana y a qué reserva(s) va el resto. La base valida que el reparto sume
 //      exacto y crea las transferencias automáticas del cierre. Sin reservas, la ventana es la de siempre.
-//   6) Ventas por grupo (script 45): dentro del "Ver detalle del día", una tabla con las ventas del día
-//      por grupo de producto (Empanada, Pizza...) y el neto cobrado en efectivo de cada uno, para decidir
+//   6) Ventas por unidad de negocio (script 45): dentro del "Ver detalle del día", una tabla con las ventas del día
+//      por unidad de negocio (Empanada, Pizza...) y el neto cobrado en efectivo de cada uno, para decidir
 //      cuánto va a cada reserva. Es solo informativa y se carga aparte: si falla, el cierre no se afecta.
 //   7) Historial de cierres: el detalle muestra efectivo inicial, lo que quedó en caja y a qué reserva
 //      pasó cada importe (sale de las transferencias automáticas del cierre).
@@ -72,8 +72,8 @@ let contadorCargaArqueos = 0;   // evita que una carga lenta pise a una más nue
 let reservasCierre = [];
 let filasReparto = [];
 
-// Evita que la respuesta lenta de una carga anterior de "Ventas por grupo" pise a una más nueva.
-let contadorCargaGrupos = 0;
+// Evita que la respuesta lenta de una carga anterior de "Ventas por unidad de negocio" pise a una más nueva.
+let contadorCargaUnidadesNegocio = 0;
 
 // Igual para el detalle del reparto a reservas en el historial de cierres.
 let contadorCargaReparto = 0;
@@ -375,8 +375,8 @@ export async function cargarResumenVentasDia() {
         </div>`;
     }
 
-    // VENTAS POR GRUPO (script 45): el contenido se carga aparte, sin frenar el dibujo del resumen.
-    html += `<div class="list-group-item py-2" id="ventas-por-grupo-cierre"><small class="text-muted">Cargando ventas por grupo...</small></div>`;
+    // VENTAS POR UNIDAD DE NEGOCIO (script 45): el contenido se carga aparte, sin frenar el dibujo del resumen.
+    html += `<div class="list-group-item py-2" id="ventas-por-grupo-cierre"><small class="text-muted">Cargando ventas por unidad de negocio...</small></div>`;
 
     // Cómo se llega al efectivo esperado (el importe está en el banner de arriba).
     html += `
@@ -393,7 +393,7 @@ export async function cargarResumenVentasDia() {
       </button>
       <div class="collapse" id="detalle-dia-cierre">${html}</div>`;
 
-    cargarVentasPorGrupo(fechaISO);   // sin await: es informativo y no debe demorar el cierre
+    cargarVentasPorUnidadNegocio(fechaISO);   // sin await: es informativo y no debe demorar el cierre
 
     // Reinicia el formulario y muestra el efectivo esperado como pista.
     const inputEf = document.getElementById('input-efectivo-real');
@@ -476,37 +476,37 @@ function actualizarDiferenciaEfectivo() {
 
 
 // -----------------------------------------------------------------------------
-// nombreGrupo  (interna)
-//   El grupo llega en mayúsculas desde la base ("EMPANADA"): se muestra con solo la primera en mayúscula.
+// nombreUnidadNegocio  (interna)
+//   La unidad de negocio llega en mayúsculas desde la base ("EMPANADA"): se muestra con solo la primera en mayúscula.
 // -----------------------------------------------------------------------------
-function nombreGrupo(grupo) {
-  const t = String(grupo || '');
+function nombreUnidadNegocio(nombre) {
+  const t = String(nombre || '');
   return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
 }
 
 
 // -----------------------------------------------------------------------------
-// htmlVentasPorGrupo  (interna)
-//   Arma la tabla de ventas por grupo. Recibe: datos -> lo que devuelve ventas_por_grupo (script 45),
+// htmlVentasPorUnidadNegocio  (interna)
+//   Arma la tabla de ventas por unidad de negocio. Recibe: datos -> lo que devuelve ventas_por_unidad_negocio (script 45),
 //   y letraGrande -> true en el detalle del historial (15 px); en la ventana del día queda compacta.
-//   Columnas: Grupo | Unidades | Ventas brutas | Descuento docena | Neto | Neto cobrado en efectivo.
-//   Esta última es la útil para decidir el reparto a reservas. Si la suma de los grupos no da el total
+//   Columnas: Unidad de negocio | Unidades | Ventas brutas | Descuento docena | Neto | Neto cobrado en efectivo.
+//   Esta última es la útil para decidir el reparto a reservas. Si la suma de las unidades de negocio no da el total
 //   (pedidos viejos o editados), se agrega la fila "Otros / ajustes" con la diferencia.
 // -----------------------------------------------------------------------------
-function htmlVentasPorGrupo(datos, { letraGrande = false } = {}) {
+function htmlVentasPorUnidadNegocio(datos, { letraGrande = false } = {}) {
   const chica = letraGrande ? '' : 'small';
   const estilo = letraGrande ? 'style="font-size: 0.95rem;"' : '';
-  // Siempre en el mismo orden: alfabético y el grupo "OTROS" al final. Se ordena al mostrar (sobre una copia),
+  // Siempre en el mismo orden: alfabético y la unidad de negocio "OTROS" al final. Se ordena al mostrar (sobre una copia),
   // así vale también para los repartos ya guardados en los cierres, sin modificarlos.
-  const esOtros = g => String(g.grupo).trim().toUpperCase() === 'OTROS' ? 1 : 0;
-  const grupos = [...(datos.grupos || [])].sort((a, b) =>
-    esOtros(a) - esOtros(b) || String(a.grupo).localeCompare(String(b.grupo), 'es', { sensitivity: 'base' }));
+  const esOtros = g => String(g.unidad_negocio).trim().toUpperCase() === 'OTROS' ? 1 : 0;
+  const unidadesNegocio = [...(datos.unidades_negocio || [])].sort((a, b) =>
+    esOtros(a) - esOtros(b) || String(a.unidad_negocio).localeCompare(String(b.unidad_negocio), 'es', { sensitivity: 'base' }));
 
-  const filas = grupos.map(g => {
+  const filas = unidadesNegocio.map(g => {
     const desc = Number(g.descuento_docena);
     return `
       <tr>
-        <td class="font-weight-bold">${esc(nombreGrupo(g.grupo))}</td>
+        <td class="font-weight-bold">${esc(nombreUnidadNegocio(g.unidad_negocio))}</td>
         <td class="text-right">${Number(g.unidades)}</td>
         <td class="text-right">${formatearPesos(g.ventas_brutas)}</td>
         <td class="text-right ${desc > 0 ? 'text-danger' : 'text-muted'}">${desc > 0 ? formatearPesos(-desc) : '-'}</td>
@@ -515,7 +515,7 @@ function htmlVentasPorGrupo(datos, { letraGrande = false } = {}) {
       </tr>`;
   }).join('');
 
-  // Diferencia que no se pudo asignar a un grupo (solo si existe).
+  // Diferencia que no se pudo asignar a una unidad de negocio (solo si existe).
   const otros = Number(datos.otros_neto || 0);
   const otrosEf = Number(datos.otros_neto_efectivo || 0);
   const filaOtros = (otros !== 0 || otrosEf !== 0) ? `
@@ -526,17 +526,17 @@ function htmlVentasPorGrupo(datos, { letraGrande = false } = {}) {
         <td class="text-right" style="background:#fff8e1;">${formatearPesos(otrosEf)}</td>
       </tr>` : '';
 
-  // Totales de la tabla: unidades, brutas y descuentos suman los grupos; el neto es el total vendido.
-  const sumar = (campo) => grupos.reduce((acc, g) => acc + Number(g[campo] || 0), 0);
+  // Totales de la tabla: unidades, brutas y descuentos suman las unidades de negocio; el neto es el total vendido.
+  const sumar = (campo) => unidadesNegocio.reduce((acc, g) => acc + Number(g[campo] || 0), 0);
   const descTotal = sumar('descuento_docena');
 
   return `
-    <div class="${chica} font-weight-bold text-uppercase mb-1" ${estilo}>Ventas por grupo</div>
+    <div class="${chica} font-weight-bold text-uppercase mb-1" ${estilo}>Ventas por unidad de negocio</div>
     <div class="table-responsive">
       <table class="table table-sm table-borderless mb-1 ${chica}" ${estilo}>
         <thead class="text-muted">
           <tr>
-            <th>Grupo</th><th class="text-right">Unid.</th><th class="text-right">Ventas brutas</th>
+            <th>Unidad de negocio</th><th class="text-right">Unid.</th><th class="text-right">Ventas brutas</th>
             <th class="text-right">Desc. docena</th><th class="text-right">Neto</th>
             <th class="text-right" style="background:#fff8e1;">Neto en efectivo</th>
           </tr>
@@ -559,21 +559,21 @@ function htmlVentasPorGrupo(datos, { letraGrande = false } = {}) {
 
 
 // -----------------------------------------------------------------------------
-// cargarVentasPorGrupo  (interna)
-//   Pide a la base las ventas por grupo del día (función ventas_por_grupo, script 45) y las dibuja en el
+// cargarVentasPorUnidadNegocio  (interna)
+//   Pide a la base las ventas por unidad de negocio del día (función ventas_por_unidad_negocio, script 45) y las dibuja en el
 //   lugar reservado dentro del detalle del día. Es informativo: si falla (por ejemplo, si todavía no se
 //   ejecutó el script 45), muestra un aviso discreto y el cierre sigue funcionando.
 //   Recibe: fechaISO -> día a consultar ('AAAA-MM-DD').
 // -----------------------------------------------------------------------------
-async function cargarVentasPorGrupo(fechaISO) {
-  const miCarga = ++contadorCargaGrupos;
+async function cargarVentasPorUnidadNegocio(fechaISO) {
+  const miCarga = ++contadorCargaUnidadesNegocio;
   const lugar = document.getElementById('ventas-por-grupo-cierre');
   if (!lugar) return;
 
   try {
-    const { data, error } = await supabaseAdmin.rpc('ventas_por_grupo', { p_fecha: fechaISO });
+    const { data, error } = await supabaseAdmin.rpc('ventas_por_unidad_negocio', { p_fecha: fechaISO });
     if (error) throw error;
-    if (miCarga !== contadorCargaGrupos) return;   // llegó una carga más nueva: esta se descarta
+    if (miCarga !== contadorCargaUnidadesNegocio) return;   // llegó una carga más nueva: esta se descarta
 
     const destino = document.getElementById('ventas-por-grupo-cierre');
     if (!destino) return;   // la ventana cambió mientras tanto
@@ -581,43 +581,43 @@ async function cargarVentasPorGrupo(fechaISO) {
       destino.classList.add('d-none');   // un día solo de egresos no tiene ventas que desglosar
       return;
     }
-    destino.innerHTML = htmlVentasPorGrupo(data);
+    destino.innerHTML = htmlVentasPorUnidadNegocio(data);
   } catch (err) {
-    console.error('No se pudieron cargar las ventas por grupo:', err);
-    if (miCarga !== contadorCargaGrupos) return;
+    console.error('No se pudieron cargar las ventas por unidad de negocio:', err);
+    if (miCarga !== contadorCargaUnidadesNegocio) return;
     const destino = document.getElementById('ventas-por-grupo-cierre');
-    if (destino) destino.innerHTML = '<small class="text-muted">No se pudieron cargar las ventas por grupo.</small>';
+    if (destino) destino.innerHTML = '<small class="text-muted">No se pudieron cargar las ventas por unidad de negocio.</small>';
   }
 }
 
 
 // -----------------------------------------------------------------------------
-// mostrarGruposDelCierre  (interna)
-//   Ventas por grupo en el detalle de un cierre del historial.
-//   - Con copia guardada al cerrar (script 78): se muestra esa, aunque después cambien los grupos.
+// mostrarUnidadesNegocioDelCierre  (interna)
+//   Ventas por unidad de negocio en el detalle de un cierre del historial.
+//   - Con copia guardada al cerrar (script 78): se muestra esa, aunque después cambien las unidades de negocio.
 //   - Sin copia y cierre vigente: se calcula ahora y se avisa.
 //   - Sin copia y cierre anulado: no se muestra, porque ese día pudo tener más movimientos después.
 //   Recibe: cierre -> la fila del historial.
 // -----------------------------------------------------------------------------
-async function mostrarGruposDelCierre(cierre) {
+async function mostrarUnidadesNegocioDelCierre(cierre) {
   const lugar = document.getElementById('ventas-por-grupo-historial');
   if (!lugar) return;
 
-  let datos = cierre.ventas_grupo;
+  let datos = cierre.ventas_unidad_negocio;
   let aviso = '';
 
   if (!datos) {
     if (cierre.estado !== 'CERRADO') return;
-    lugar.textContent = 'Cargando ventas por grupo...';
+    lugar.textContent = 'Cargando ventas por unidad de negocio...';
     try {
-      const { data, error } = await supabaseAdmin.rpc('ventas_por_grupo', { p_fecha: cierre.fecha });
+      const { data, error } = await supabaseAdmin.rpc('ventas_por_unidad_negocio', { p_fecha: cierre.fecha });
       if (error) throw error;
       datos = data;
       aviso = '<div class="alert alert-warning py-2 mb-2" style="font-size: 0.95rem;">'
-        + 'Calculado hoy con los grupos actuales: puede diferir de lo que se veía el día del cierre.</div>';
+        + 'Calculado hoy con las unidades de negocio actuales: puede diferir de lo que se veía el día del cierre.</div>';
     } catch (err) {
-      console.error('No se pudieron cargar las ventas por grupo del cierre:', err);
-      if (lugar.isConnected) lugar.textContent = 'No se pudieron cargar las ventas por grupo.';
+      console.error('No se pudieron cargar las ventas por unidad de negocio del cierre:', err);
+      if (lugar.isConnected) lugar.textContent = 'No se pudieron cargar las ventas por unidad de negocio.';
       return;
     }
     // Si mientras tanto se abrió otro cierre, este lugar ya no está en la página: no se toca el nuevo.
@@ -627,7 +627,7 @@ async function mostrarGruposDelCierre(cierre) {
   // Un día sin ventas (solo egresos) no tiene nada para desglosar.
   lugar.innerHTML = Number(datos.cantidad_pedidos) === 0
     ? ''
-    : `<div class="mb-3">${aviso}${htmlVentasPorGrupo(datos, { letraGrande: true })}</div>`;
+    : `<div class="mb-3">${aviso}${htmlVentasPorUnidadNegocio(datos, { letraGrande: true })}</div>`;
 }
 
 
@@ -1370,7 +1370,7 @@ export async function cargarTablaHistorialCierres() {
       .select(`
         id, fecha, total_general, efectivo_sistema, efectivo_real, diferencia_efectivo,
         gastos_efectivo, gastos_banco, total_gastos, retiros_efectivo, observaciones, estado,
-        efectivo_inicial, efectivo_queda, ventas_grupo,
+        efectivo_inicial, efectivo_queda, ventas_unidad_negocio,
         TB_DCIERRE_CAJA (
           monto, egresos, saldo_neto, cantidad_transacciones, TB_BMEDIO_PAGO ( nombre )
         ),
@@ -1622,7 +1622,7 @@ export function verDetalleCierre(idCierre) {
   document.getElementById('body-modal-detalle-cierre').innerHTML = html;
   $('#modalDetalleCierre').modal('show');
 
-  mostrarGruposDelCierre(cierre);
+  mostrarUnidadesNegocioDelCierre(cierre);
 
   // A qué reserva fue cada importe (se carga aparte para que la ventana abra al instante).
   if (pasoAReservas > 0) cargarRepartoDelCierre(cierre.id, cierre.estado);

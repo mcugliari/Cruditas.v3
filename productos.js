@@ -1,8 +1,9 @@
 import { supabaseAdmin } from './config.js';
 import { cacheCategorias, setCacheCategorias } from './state.js';
-import { mostrarNotificacion, confirmarAccion, esc } from './utils.js';
+import { mostrarNotificacion, confirmarAccion, esc, mensajeErrorFuncion } from './utils.js';
 // Ventana "Categorías" de esta pantalla: se engancha sola; solo le pasamos qué refrescar al guardar.
 import { registrarAlCambiarCategoriasProductos } from './categoriasProductos.js';
+import { cargarCategorias } from './catalogo.js';
 
 // Bucket público de Supabase Storage donde viven las fotos (lo crea el script 19).
 const BUCKET_FOTOS = 'productos';
@@ -21,7 +22,7 @@ let urlVistaLocal = null;
 // en este ABM: contienen el producto 999 "Descuento por Docena". Mismo criterio que pos.js y listas.js.
 function esCategoriaSistema(cat) {
   if (!cat) return false;
-  return Number(cat.id) === 99 || String(cat.grupo || '').trim().toUpperCase() === 'SISTEMA';
+  return Number(cat.id) === 99 || String(cat.seccion || '').trim().toUpperCase() === 'SISTEMA';
 }
 
 // Acepta solo direcciones http(s); cualquier otra cosa cuenta como "sin foto".
@@ -173,7 +174,7 @@ export async function cargarCategoriasSelect() {
     return;
   }
 
-  const { data: categorias, error } = await supabaseAdmin.from('TB_BCATEGORIAS').select('*').order('nombre', { ascending: true });
+  const { data: categorias, error } = await cargarCategorias('nombre');
   if (!error && categorias) {
     setCacheCategorias(categorias);
     pintarSelectCategorias(categorias);
@@ -186,7 +187,7 @@ export async function cargarProductos() {
 
   const { data: productos, error } = await supabaseAdmin
     .from('TB_BPRODUCTOS')
-    .select('id, nombre, m_permite_docena, id_categoria, imagen_url, orden, TB_BCATEGORIAS ( nombre, grupo )')
+    .select('id, nombre, m_permite_docena, id_categoria, imagen_url, orden, TB_BCATEGORIAS ( nombre, TB_BSECCIONES ( nombre ) )')
     .order('id_categoria', { ascending: true })
     .order('orden', { ascending: true, nullsFirst: false }) // los que tienen orden primero; sin orden al final
     .order('nombre', { ascending: true });
@@ -197,7 +198,7 @@ export async function cargarProductos() {
   }
   // Se ocultan los productos de las categorías del sistema (el 999 "Descuento por Docena"): no se editan ni se borran desde acá.
   const visibles = (productos || []).filter(
-    p => !esCategoriaSistema({ id: p.id_categoria, grupo: p.TB_BCATEGORIAS?.grupo })
+    p => !esCategoriaSistema({ id: p.id_categoria, seccion: p.TB_BCATEGORIAS?.TB_BSECCIONES?.nombre })
   );
   if (visibles.length === 0) {
     tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">No hay productos registrados.</td></tr>`;
@@ -303,7 +304,8 @@ export async function guardarProducto(event) {
       ? await supabaseAdmin.from('TB_BPRODUCTOS').update(payload).eq('id', id)
       : await supabaseAdmin.from('TB_BPRODUCTOS').insert([payload]);
 
-    if (result.error) mostrarNotificacion('Error al guardar producto: ' + result.error.message, 'danger');
+    // mensajeErrorFuncion traduce el bloqueo de la base (producto con ventas que cambia de unidad de negocio).
+    if (result.error) mostrarNotificacion(mensajeErrorFuncion(result.error, 'producto'), 'danger');
     else {
       $('#modal-producto').modal('hide');
       mostrarNotificacion(id ? 'Producto actualizado.' : 'Producto creado.');

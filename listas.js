@@ -1,12 +1,13 @@
 import { supabaseAdmin } from './config.js';
 import { mostrarNotificacion, confirmarAccion, esc, mensajeErrorFuncion, formatearPesos } from './utils.js';
 import { avisoPrecioDocena } from './precios.js';
+import { cargarCategorias } from './catalogo.js';
 
 // -----------------------------------------------------------------------------
 // Categorías de sistema (interna)
 //   La categoría "Bonificación" (la del renglón de descuento por docena, producto 999)
 //   no es algo que se venda, así que no lleva precio: se oculta de las listas.
-//   Se detecta por nombre (sin tildes ni mayúsculas) o por pertenecer al grupo SISTEMA,
+//   Se detecta por nombre (sin tildes ni mayúsculas) o por pertenecer a la sección SISTEMA,
 //   el mismo criterio que usa reporteVentas.js.
 // -----------------------------------------------------------------------------
 function sinTildes(texto) {
@@ -15,7 +16,7 @@ function sinTildes(texto) {
 
 function esCategoriaSistema(cat) {
   return sinTildes(cat?.nombre) === 'bonificacion'
-    || String(cat?.grupo || '').toUpperCase().trim() === 'SISTEMA';
+    || String(cat?.seccion || cat?.TB_BSECCIONES?.nombre || '').toUpperCase().trim() === 'SISTEMA';
 }
 
 // Lista cuyos precios se están mostrando. Sirve para avisar si se cambia de lista con precios
@@ -384,7 +385,7 @@ export async function cargarMatrizPrecios({ descartar: descartarCambios = false 
   listaMostrada = idLista;
   iniciarMarcaCambios();
 
-  const { data: categoriasTodas } = await supabaseAdmin.from('TB_BCATEGORIAS').select('*').order('id', { ascending: true });
+  const { data: categoriasTodas } = await cargarCategorias('id');
   const { data: preciosExistentes } = await supabaseAdmin.from('TB_DLISTA_PRECIOS').select('*').eq('id_lista_precio', idLista);
 
   // Sin la categoría Bonificación (ver esCategoriaSistema).
@@ -575,7 +576,7 @@ export async function guardarPrecioCategoria(id_categoria, idDetalle) {
 export async function abrirModalPrecioEspecial() {
   const { data: prods, error } = await supabaseAdmin
     .from('TB_BPRODUCTOS')
-    .select('id, nombre, orden, TB_BCATEGORIAS ( id, nombre, grupo )');
+    .select('id, nombre, orden, TB_BCATEGORIAS ( id, nombre, TB_BSECCIONES ( nombre ) )');
 
   if (error) {
     mostrarNotificacion('Error al cargar los productos: ' + error.message, 'danger');

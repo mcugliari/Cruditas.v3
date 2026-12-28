@@ -15,15 +15,16 @@
 --     observaciones y el concepto. Los pagos a proveedores se reconocen por la compra a la que pagan.
 --     datos_prueba_limpiar.sql borra solo eso.
 --   * Si un paso falla no se aborta todo: se anota en el informe y se sigue (ese paso se deshace solo).
---   * Los datos son siempre los mismos (fórmulas fijas, sin azar), corridos de fecha: los pasos están
---     escritos como "días respecto de hoy". Con v_alinear_semana = true los días de la semana coinciden con
---     los del plan de pedidos (el plan termina un jueves): compras lunes, miércoles y viernes; retiro del
---     cajón los sábados.
+--   * Los datos salen de fórmulas fijas, sin azar. El ÚLTIMO DÍA es el del último pedido "[PRUEBA]": así
+--     compras y ventas cubren siempre las mismas fechas. Por eso hay que correr antes datos_prueba_generar.sql.
+--   * EL CAJÓN NO QUEDA EN NEGATIVO: cada día, las salidas en efectivo usan como máximo el 80 % de lo vendido
+--     en efectivo ese día. Lo que no entra se paga por transferencia; el retiro semanal se lleva solo lo que
+--     sobra de ese día; el retiro desde una reserva se hace solo si la reserva tiene saldo.
 --
 -- USO
 --   1) Dejá v_modo = 'ENSAYO' y ejecutá. Corre TODO y lo deshace: el mensaje de "error" es el informe.
 --   2) Si el informe se ve bien, cambiá v_modo a 'CONFIRMAR' y volvé a ejecutar para cargarlo de verdad.
---   Condiciones: no tener cierres de caja vigentes dentro de las fechas (anulalos antes) ni la caja de hoy
+--   Condiciones: pedidos de prueba ya cargados; no tener cierres de caja vigentes dentro de las fechas (anulalos antes) ni la caja de hoy
 --   cerrada. Para volver a correrlo: primero datos_prueba_limpiar.sql.
 --   Aviso: los pagos y gastos en efectivo salen del cajón en días que no están cerrados, así que el
 --   "efectivo esperado" de esos días los refleja. La limpieza lo deja todo como antes.
@@ -33,7 +34,7 @@ declare
   -- ======================= PARÁMETROS =======================
   v_modo    constant text := 'ENSAYO';   -- 'ENSAYO' (deshace todo y muestra el informe) o 'CONFIRMAR'
   v_semanas constant int  := 8;          -- cuántas semanas hacia atrás cargar (1 a 8)
-  v_alinear_semana constant boolean := false;  -- true = los días de la semana coinciden con el plan de pedidos
+  v_tope_efe constant numeric := 0.80; -- parte de la venta en efectivo del día que pueden usar las salidas
   -- ===========================================================
 
   -- Catálogo de la prueba. Insumos: nombre, unidad (válida según el CHECK), precio base, cantidad base
@@ -52,7 +53,7 @@ declare
   c_g_off  constant int[]     := array[3, 5, 2, 4, 6, 1];
   c_g_base constant numeric[] := array[700000, 95000, 22000, 15000, 30000, 12000];
 
-  v_hoy date; v_shift int := 0; v_fin date; v_ahora_ok boolean;
+  v_hoy date; v_fin date; v_disp numeric; v_saldo numeric;
   v_dueno uuid; v_efe bigint; v_trf bigint; v_cuentas bigint[]; v_reservas bigint[];
   v_provs bigint[] := '{}'; v_ins bigint[] := '{}';
   v_gcats bigint[]; v_gnom text[]; v_icats bigint[]; v_ngc int;
@@ -71,9 +72,11 @@ begin
   if v_modo not in ('ENSAYO', 'CONFIRMAR') then raise exception 'v_modo debe ser ENSAYO o CONFIRMAR'; end if;
   if v_semanas < 1 or v_semanas > 8 then raise exception 'v_semanas debe estar entre 1 y 8'; end if;
   v_hoy := public.fn_hoy_ar();
-  -- El plan de pedidos se armó con "hoy" = jueves (dow: domingo = 0, jueves = 4).
-  if v_alinear_semana then v_shift := -((extract(dow from v_hoy)::int - 4 + 7) % 7); end if;
-  v_fin := v_hoy + v_shift;   -- último día de los datos
+  -- El último día de compras y gastos es el último día con ventas de prueba.
+  select max(fecha) into v_fin from "TB_TPEDIDOS" where nombre_referencia like '[PRUEBA]%' and fecha <= v_hoy;
+  if v_fin is null then
+    raise exception 'No hay pedidos de prueba. Corré primero datos_prueba_generar.sql (con CONFIRMAR).';
+  end if;
 
   if public.fn_dia_cerrado(v_hoy) then
     raise exception 'La caja de hoy está cerrada. Anulá el cierre y volvé a correr.';
@@ -110,6 +113,19 @@ begin
 
   create temp table _seed_c (n int, id bigint, fecha date, total numeric) on commit drop;
   create temp table _seed_pend (fecha date, id_compra bigint, monto numeric, trf boolean, n int) on commit drop;
+
+  -- ---------- efectivo que se puede gastar cada día ----------
+  -- 80 % de lo cobrado en efectivo ese día (cobros menos devoluciones), menos lo que ya haya salido
+  -- del cajón. Las salidas desde una reserva no cuentan: no tocan el cajón.
+  create temp table _seed_caja (fecha date primary key, disp numeric) on commit drop;
+  insert into _seed_caja
+  select d.f,
+         floor(v_tope_efe * coalesce((select sum(g.monto) from "TB_TPAGOS_PEDIDO" g
+                                       where g.fecha = d.f and g.id_medio_pago = v_efe), 0))
+         - coalesce((select sum(e.monto) from "TB_TEGRESOS" e
+                      where e.fecha = d.f and e.estado = 'ACTIVO' and e.id_medio_pago = v_efe
+                        and (e.id_cuenta is null or not (e.id_cuenta = any (coalesce(v_reservas, '{}'))))), 0)
+    from (select v_fin - i as f from generate_series(0, 7 * v_semanas - 1) as i) d;
 
   -- ---------- proveedores e insumos de prueba (se borran con la limpieza) ----------
   for r in select n, i from unnest(c_prov_n) with ordinality as t(n, i) loop
@@ -163,11 +179,20 @@ begin
         v_monto := case when v_pol in (0, 1, 4, 5) then v_total when v_pol = 2 then round(v_total / 2, 0) else 0 end;
         if v_monto > 0 then
           v_usa_trf := (v_pol in (1, 5)) and v_trf is not null;
-          v_medio  := case when v_usa_trf then v_trf else v_efe end;
-          v_cuenta := case when v_usa_trf then v_cuentas[1 + (v_n % array_length(v_cuentas, 1))] else null end;
-          perform public.registrar_pago_compra(p_id_compra := v_id, p_id_medio_pago := v_medio, p_monto := v_monto,
-                                               p_fecha := v_dia, p_observaciones := '[PRUEBA] Pago de prueba',
-                                               p_id_cuenta := v_cuenta);
+          -- si no entra en el efectivo disponible del día, va por transferencia
+          select disp into v_disp from _seed_caja where fecha = v_dia;
+          if not v_usa_trf and v_monto > v_disp then v_usa_trf := v_trf is not null; end if;
+          if v_usa_trf or v_monto <= v_disp then
+            v_medio  := case when v_usa_trf then v_trf else v_efe end;
+            v_cuenta := case when v_usa_trf then v_cuentas[1 + (v_n % array_length(v_cuentas, 1))] else null end;
+            perform public.registrar_pago_compra(p_id_compra := v_id, p_id_medio_pago := v_medio, p_monto := v_monto,
+                                                 p_fecha := v_dia, p_observaciones := '[PRUEBA] Pago de prueba',
+                                                 p_id_cuenta := v_cuenta);
+            if not v_usa_trf then update _seed_caja set disp = disp - v_monto where fecha = v_dia; end if;
+          else
+            n_omit := n_omit + 1;   -- sin transferencia disponible y sin efectivo: queda impaga
+            v_monto := 0;
+          end if;
         end if;
 
         -- pagos posteriores (solo si caen hasta el último día; si no, la compra queda pendiente)
@@ -196,11 +221,21 @@ begin
         v_medio  := case when v_usa_trf then v_trf else v_efe end;
         v_cuenta := case when v_usa_trf then v_cuentas[1 + ((v_dd + v_k) % array_length(v_cuentas, 1))] else null end;
         begin
+          select disp into v_disp from _seed_caja where fecha = v_dia;
+          if not v_usa_trf and v_monto > v_disp and v_trf is not null then
+            v_usa_trf := true; v_medio := v_trf;
+            v_cuenta  := v_cuentas[1 + ((v_dd + v_k) % array_length(v_cuentas, 1))];
+          end if;
+          if v_usa_trf or v_monto <= v_disp then
           perform public.registrar_egreso(p_tipo := 'GASTO',
                     p_concepto := '[PRUEBA] ' || v_gnom[v_k] || ' #' || v_occ[v_k],
                     p_id_categoria := v_gcats[v_k], p_id_medio_pago := v_medio, p_monto := v_monto,
                     p_fecha := v_dia, p_observaciones := '[PRUEBA]', p_id_cuenta := v_cuenta);
-          n_ok := n_ok + 1;
+            if not v_usa_trf then update _seed_caja set disp = disp - v_monto where fecha = v_dia; end if;
+            n_ok := n_ok + 1;
+          else
+            n_omit := n_omit + 1;
+          end if;
         exception when others then
           n_err := n_err + 1;
           if n_err <= 25 then v_errores := v_errores || E'\n   gasto ' || v_gnom[v_k] || ' (' || v_dia || '): ' || sqlerrm; end if;
@@ -211,37 +246,37 @@ begin
     -- ===== GASTO SIN CATEGORÍA (cada 19 días) =====
     if v_dd % 19 = 5 then
       begin
-        perform public.registrar_egreso(p_tipo := 'GASTO', p_concepto := '[PRUEBA] Gasto menor sin categoría',
-                  p_id_categoria := null, p_id_medio_pago := v_efe, p_monto := 8000,
-                  p_fecha := v_dia, p_observaciones := '[PRUEBA]', p_id_cuenta := null);
-        n_ok := n_ok + 1;
+        select disp into v_disp from _seed_caja where fecha = v_dia;
+        v_usa_trf := v_disp < 8000 and v_trf is not null;
+        if v_usa_trf or v_disp >= 8000 then
+          perform public.registrar_egreso(p_tipo := 'GASTO', p_concepto := '[PRUEBA] Gasto menor sin categoría',
+                    p_id_categoria := null, p_id_medio_pago := case when v_usa_trf then v_trf else v_efe end,
+                    p_monto := 8000, p_fecha := v_dia, p_observaciones := '[PRUEBA]',
+                    p_id_cuenta := case when v_usa_trf then v_cuentas[1] else null end);
+          if not v_usa_trf then update _seed_caja set disp = disp - 8000 where fecha = v_dia; end if;
+          n_ok := n_ok + 1;
+        else
+          n_omit := n_omit + 1;
+        end if;
       exception when others then
         n_err := n_err + 1;
         if n_err <= 25 then v_errores := v_errores || E'\n   gasto sin categoría (' || v_dia || '): ' || sqlerrm; end if;
       end;
     end if;
 
-    -- ===== RETIRO DEL CAJÓN (cada 7 días) =====
-    if v_dd % 7 = 1 then
-      begin
-        perform public.registrar_egreso(p_tipo := 'RETIRO', p_concepto := '[PRUEBA] Retiro semanal del cajón',
-                  p_id_categoria := null, p_id_medio_pago := v_efe,
-                  p_monto := 400000 + ((v_dd * 7) % 4) * 50000,
-                  p_fecha := v_dia, p_observaciones := '[PRUEBA]', p_id_cuenta := null);
-        n_ok := n_ok + 1;
-      exception when others then
-        n_err := n_err + 1;
-        if n_err <= 25 then v_errores := v_errores || E'\n   retiro del cajón (' || v_dia || '): ' || sqlerrm; end if;
-      end;
-    end if;
-
     -- ===== RETIRO DESDE UNA RESERVA (cada 28 días; solo si existe una reserva) =====
     if v_dd % 28 = 20 and v_reservas is not null then
       begin
-        perform public.registrar_egreso(p_tipo := 'RETIRO', p_concepto := '[PRUEBA] Retiro de reserva',
-                  p_id_categoria := null, p_id_medio_pago := v_efe, p_monto := 300000,
-                  p_fecha := v_dia, p_observaciones := '[PRUEBA]', p_id_cuenta := v_reservas[1]);
-        n_ok := n_ok + 1;
+        v_saldo := null;
+        select saldo_actual into v_saldo from "VW_SALDOS_CUENTAS" where id = v_reservas[1];
+        if coalesce(v_saldo, 0) >= 300000 then
+          perform public.registrar_egreso(p_tipo := 'RETIRO', p_concepto := '[PRUEBA] Retiro de reserva',
+                    p_id_categoria := null, p_id_medio_pago := v_efe, p_monto := 300000,
+                    p_fecha := v_dia, p_observaciones := '[PRUEBA]', p_id_cuenta := v_reservas[1]);
+          n_ok := n_ok + 1;
+        else
+          n_omit := n_omit + 1;   -- la reserva no tiene saldo
+        end if;
       exception when others then
         n_err := n_err + 1;
         if n_err <= 25 then v_errores := v_errores || E'\n   retiro de reserva (' || v_dia || '): ' || sqlerrm; end if;
@@ -300,12 +335,19 @@ begin
   for r in select * from _seed_pend order by fecha, id_compra loop
     v_usa_trf := r.trf and v_trf is not null;
     begin
+      select disp into v_disp from _seed_caja where fecha = r.fecha;
+      if not v_usa_trf and r.monto > v_disp then v_usa_trf := v_trf is not null; end if;
+      if v_usa_trf or r.monto <= v_disp then
       perform public.registrar_pago_compra(
                 p_id_compra := r.id_compra,
                 p_id_medio_pago := case when v_usa_trf then v_trf else v_efe end,
                 p_monto := r.monto, p_fecha := r.fecha, p_observaciones := '[PRUEBA] Pago posterior de prueba',
                 p_id_cuenta := case when v_usa_trf then v_cuentas[1 + (r.n % array_length(v_cuentas, 1))] else null end);
-      n_ok := n_ok + 1;
+        if not v_usa_trf then update _seed_caja set disp = disp - r.monto where fecha = r.fecha; end if;
+        n_ok := n_ok + 1;
+      else
+        n_omit := n_omit + 1;
+      end if;
     exception when others then
       n_err := n_err + 1;
       if n_err <= 25 then v_errores := v_errores || E'\n   pago posterior de la compra ' || r.n || ' (' || r.fecha || '): ' || sqlerrm; end if;
@@ -316,23 +358,51 @@ begin
   begin
     select coalesce(sum(saldo), 0) into v_x from "VW_COMPRAS_SALDO" where id_proveedor = v_provs[2];
     v_monto := round(v_x / 2, -2);
-    if v_monto > 0 then
-      perform public.registrar_pago_proveedor(p_id_proveedor := v_provs[2], p_id_medio_pago := v_efe, p_monto := v_monto,
-                p_fecha := v_fin, p_observaciones := '[PRUEBA] Pago a proveedor (FIFO)', p_id_cuenta := null);
+    select disp into v_disp from _seed_caja where fecha = v_fin;
+    v_usa_trf := v_monto > v_disp and v_trf is not null;
+    if v_monto > 0 and (v_usa_trf or v_monto <= v_disp) then
+      perform public.registrar_pago_proveedor(p_id_proveedor := v_provs[2],
+                p_id_medio_pago := case when v_usa_trf then v_trf else v_efe end, p_monto := v_monto,
+                p_fecha := v_fin, p_observaciones := '[PRUEBA] Pago a proveedor (FIFO)',
+                p_id_cuenta := case when v_usa_trf then v_cuentas[1] else null end);
+      if not v_usa_trf then update _seed_caja set disp = disp - v_monto where fecha = v_fin; end if;
       n_ok := n_ok + 1;
     else
-      n_omit := n_omit + 1;   -- no había deuda con ese proveedor
+      n_omit := n_omit + 1;   -- no había deuda o no había con qué pagarla
     end if;
   exception when others then
     n_err := n_err + 1;
     if n_err <= 25 then v_errores := v_errores || E'\n   pago a proveedor FIFO: ' || sqlerrm; end if;
   end;
 
+  -- ---------- retiro semanal del cajón ----------
+  -- Va al final, cuando ya se sabe cuánto sobró cada día: se lleva como mucho ese sobrante.
+  for v_d in -(7 * v_semanas - 1) .. 0 loop
+    v_dia := v_fin + v_d;
+    v_dd  := v_d + 55;
+    if v_dd % 7 <> 1 then continue; end if;
+    begin
+      select disp into v_disp from _seed_caja where fecha = v_dia;
+      v_monto := least(400000 + ((v_dd * 7) % 4) * 50000, floor(v_disp / 1000) * 1000);
+      if v_monto >= 10000 then
+        perform public.registrar_egreso(p_tipo := 'RETIRO', p_concepto := '[PRUEBA] Retiro semanal del cajón',
+                  p_id_categoria := null, p_id_medio_pago := v_efe, p_monto := v_monto,
+                  p_fecha := v_dia, p_observaciones := '[PRUEBA]', p_id_cuenta := null);
+        update _seed_caja set disp = disp - v_monto where fecha = v_dia;
+        n_ok := n_ok + 1;
+      else
+        n_omit := n_omit + 1;
+      end if;
+    exception when others then
+      n_err := n_err + 1;
+      if n_err <= 25 then v_errores := v_errores || E'\n   retiro del cajón (' || v_dia || '): ' || sqlerrm; end if;
+    end;
+  end loop;
+
   -- ---------- informe ----------
   v_inf := E'\nPASOS: ok ' || n_ok || ', con error ' || n_err || ', omitidos ' || n_omit;
   if n_err > 0 then v_inf := v_inf || E'\nERRORES (los primeros):' || v_errores; end if;
-  v_inf := v_inf || E'\nFECHAS: los datos terminan el ' || v_fin
-           || case when v_shift <> 0 then ' (corrido ' || (-v_shift) || ' días para alinear los días de la semana)' else ' (hoy)' end;
+  v_inf := v_inf || E'\nFECHAS: los datos terminan el ' || v_fin || ' (último pedido de prueba)';
 
   select count(*) filter (where estado = 'ACTIVA'), count(*) filter (where estado = 'ANULADA'),
          coalesce(sum(total) filter (where estado = 'ACTIVA'), 0), min(fecha), max(fecha)
@@ -382,6 +452,21 @@ begin
     v_inf := v_inf || E'\nCONTROL gastos por categoría contra el total de gastos: ' || round(v_y, 2) || ' | ' || round(rp.r_gastos, 2)
              || case when abs(v_y - rp.r_gastos) < 0.01 then '  -> OK' else '  -> NO COINCIDEN' end;
   end if;
+
+  -- el control principal: días en los que salió del cajón más efectivo del que entró
+  with dias as (
+    select d.f,
+           coalesce((select sum(g.monto) from "TB_TPAGOS_PEDIDO" g
+                      where g.fecha = d.f and g.id_medio_pago = v_efe), 0)
+           - coalesce((select sum(e.monto) from "TB_TEGRESOS" e
+                        where e.fecha = d.f and e.estado = 'ACTIVO' and e.id_medio_pago = v_efe
+                          and (e.id_cuenta is null or not (e.id_cuenta = any (coalesce(v_reservas, '{}'))))), 0) as neto
+      from (select v_fin - i as f from generate_series(0, 7 * v_semanas - 1) as i) d)
+  select count(*) filter (where neto < 0), coalesce(min(neto), 0),
+         string_agg(f::text || ' (' || round(neto, 2) || ')', ', ' order by f) filter (where neto < 0)
+    into v_m, v_x, v_txt from dias;
+  v_inf := v_inf || E'\nCONTROL días con efectivo negativo (debe ser 0): ' || v_m || ' | día más bajo $' || round(v_x, 2)
+           || case when v_m > 0 then E'\n   ' || v_txt else '' end;
 
   if v_modo = 'ENSAYO' then
     raise exception 'ENSAYO COMPLETO: se deshizo todo, no quedó ningún dato. Si el informe se ve bien, cambiá v_modo a CONFIRMAR y volvé a ejecutar.%', v_inf;

@@ -15,13 +15,14 @@ import { abrirModalCobro } from './cobro.js';
 import { leerPreferenciasImpresion } from './preferencias.js';
 import { imprimirAutomatico } from './impresion.js';
 import { mostrarAvisoConAccion, cerrarAvisoAccion } from './avisoAccion.js';
-import { buscarPrecio, calcularDescuentoDocena, listaTienePrecios, resumirPedido, grupoDeVentas, titularGrupo } from './precios.js';
+import { buscarPrecio, calcularDescuentoDocena, listaTienePrecios, resumirPedido, unidadDeNegocio, titularNombre } from './precios.js';
+import { cargarCategorias } from './catalogo.js';
 
 // calcularSubtotalItem se mudó a precios.js; se vuelve a exportar acá por si algún archivo lo importaba desde pos.js.
 export { calcularSubtotalItem } from './precios.js';
 
 // Nuevas variables de estado para el POS
-let grupoSeleccionado = null;   // clave (en minúsculas) del grupo/solapa activa
+let seccionSeleccionada = null;   // clave (en minúsculas) del sección/solapa activa
 let filtroBusqueda = '';
 
 // -----------------------------------------------------------------------------
@@ -42,7 +43,7 @@ export function setFiltroBusquedaPOS(texto) {
 }
 
 export function setCategoriaActivaPOS(id) {
-  grupoSeleccionado = String(id);   // ahora "id" es la clave del grupo, no un número
+  seccionSeleccionada = String(id);   // ahora "id" es la clave de la sección, no un número
   filtroBusqueda = ''; // Limpiamos la búsqueda si cambia de solapa
   const inputSearch = document.getElementById('input-busqueda-pos');
   if (inputSearch) inputSearch.value = '';
@@ -196,7 +197,7 @@ export async function cargarPOS() {
   const selectLis = document.getElementById('select-lista-pedido');
   const idLista = selectLis && selectLis.value ? parseInt(selectLis.value) : 1;
 
-  const { data: categorias, error: errorCategorias } = await supabaseAdmin.from('TB_BCATEGORIAS').select('*').order('id');
+  const { data: categorias, error: errorCategorias } = await cargarCategorias('id');
   const { data: productos, error: errorProductos } = await supabaseAdmin.from('TB_BPRODUCTOS').select('*').order('id');
   const { data: precios, error: errorPrecios } = await supabaseAdmin.from('TB_DLISTA_PRECIOS').select('*').eq('id_lista_precio', idLista);
 
@@ -365,19 +366,19 @@ async function cargarMasVendidos() {
   }
 }
 
-// Nombre del grupo (solapa) al que pertenece una categoría. Si la categoría no
-// tiene grupo cargado, usa su propio nombre: queda como solapa propia.
-function grupoDeCategoria(cat) {
-  return String(cat.grupo || '').trim() || String(cat.nombre || '').trim();
+// Nombre de la sección (solapa) a la que pertenece una categoría. Si la categoría no
+// tiene sección cargada, usa su propio nombre: queda como solapa propia.
+function seccionDeCategoria(cat) {
+  return String(cat.seccion || '').trim() || String(cat.nombre || '').trim();
 }
 
-// El grupo "sistema" (bonificaciones) no se muestra como solapa.
+// La sección "sistema" (bonificaciones) no se muestra como solapa.
 // Se mantiene también la comprobación del id 99 como seguridad extra.
 function esCategoriaSistema(cat) {
-  return Number(cat.id) === 99 || grupoDeCategoria(cat).toUpperCase() === 'SISTEMA';
+  return Number(cat.id) === 99 || seccionDeCategoria(cat).toUpperCase() === 'SISTEMA';
 }
 
-// (titularGrupo -'PIZZAS' -> 'Pizzas'- y grupoDeVentas viven en precios.js: una sola copia para POS y formulario.)
+// (titularNombre -'PIZZAS' -> 'Pizzas'- y unidadDeNegocio viven en precios.js: una sola copia para POS y formulario.)
 
 // Devuelve la clase del ícono de Font Awesome según el nombre de la categoría.
 // Está en una función aparte porque lo usan las solapas Y las etiquetas de las
@@ -444,22 +445,22 @@ export function renderizarGrillaPOS() {
 
   // 1. RENDERIZAR SOLAPAS (TABS)
   if (contenedorTabs) {
-    // Armamos la lista de grupos SIN repetir, en el orden en que aparecen las
+    // Armamos la lista de secciones SIN repetir, en el orden en que aparecen las
     // categorías. Un Map guarda pares "clave -> texto a mostrar".
-    // La clave va en minúsculas para que 'Pizzas' y 'PIZZAS' cuenten como el mismo grupo.
-    const grupos = new Map();
+    // La clave va en minúsculas para que 'Pizzas' y 'PIZZAS' cuenten como la misma sección.
+    const secciones = new Map();
     cacheCategorias.forEach(cat => {
       if (esCategoriaSistema(cat)) return;
-      const clave = grupoDeCategoria(cat).toLowerCase();
-      if (!grupos.has(clave)) grupos.set(clave, titularGrupo(grupoDeCategoria(cat)));
+      const clave = seccionDeCategoria(cat).toLowerCase();
+      if (!secciones.has(clave)) secciones.set(clave, titularNombre(seccionDeCategoria(cat)));
     });
 
     // Si todavía no hay solapa elegida (o la elegida ya no existe), usamos la primera.
-    if (!grupos.has(grupoSeleccionado)) grupoSeleccionado = grupos.keys().next().value ?? null;
+    if (!secciones.has(seccionSeleccionada)) seccionSeleccionada = secciones.keys().next().value ?? null;
 
     let tabsHtml = '';
-    grupos.forEach((texto, clave) => {
-      const isActive = clave === grupoSeleccionado ? 'is-active' : '';
+    secciones.forEach((texto, clave) => {
+      const isActive = clave === seccionSeleccionada ? 'is-active' : '';
       tabsHtml += `
         <button class="pos-category-tab ${isActive}" data-id="${esc(clave)}" aria-pressed="${isActive ? 'true' : 'false'}">
           <i class="fas ${iconoCategoria(texto)} pos-category-icon"></i> ${esc(texto)}
@@ -474,10 +475,10 @@ export function renderizarGrillaPOS() {
   let prodsMostrar = cacheProductos.filter(p => Number(p.id) !== 999);
   
   // Categorías que pertenecen a la solapa activa (ej.: las 3 de pizzas) y sus ids.
-  const categoriasDelGrupo = cacheCategorias.filter(
-    cat => !esCategoriaSistema(cat) && grupoDeCategoria(cat).toLowerCase() === grupoSeleccionado
+  const categoriasDeSeccion = cacheCategorias.filter(
+    cat => !esCategoriaSistema(cat) && seccionDeCategoria(cat).toLowerCase() === seccionSeleccionada
   );
-  const idsCategoriasDelGrupo = new Set(categoriasDelGrupo.map(cat => Number(cat.id)));
+  const idsCategoriasDeSeccion = new Set(categoriasDeSeccion.map(cat => Number(cat.id)));
 
 
   if (filtroBusqueda.trim() !== '') {
@@ -486,10 +487,10 @@ export function renderizarGrillaPOS() {
       .filter(p => normalizarTexto(p.nombre).includes(filtroBusqueda))
       .sort(compararProductosCatalogo);
   } else {
-    // Productos de TODAS las categorías del grupo, en el orden del catálogo
+    // Productos de TODAS las categorías de la sección, en el orden del catálogo
     // (ver compararProductosCatalogo).
     prodsMostrar = prodsMostrar
-      .filter(p => idsCategoriasDelGrupo.has(Number(p.id_categoria || p.idCategoria)))
+      .filter(p => idsCategoriasDeSeccion.has(Number(p.id_categoria || p.idCategoria)))
       .sort(compararProductosCatalogo);
   }
 
@@ -513,7 +514,7 @@ export function renderizarGrillaPOS() {
     // Etiqueta de categoría: solo mientras se busca. Dentro de una solapa ya se
     // sabe a qué categoría pertenece cada tarjeta, así que sería redundante.
     let etiquetaCategoria = '';
-    if (buscando || categoriasDelGrupo.length > 1) {
+    if (buscando || categoriasDeSeccion.length > 1) {
       // .find() devuelve la primera categoría cuyo id coincide (o undefined)
       const cat = cacheCategorias.find(c => Number(c.id) === Number(idCatProd));
       if (cat) {
@@ -674,15 +675,15 @@ export function alterarCantidad(idProducto, delta) {
 
 // -----------------------------------------------------------------------------
 // actualizarContadoresSolapas  (interna)
-//   Pone en cada solapa la cantidad de UNIDADES cargadas en el carrito para ese grupo
+//   Pone en cada solapa la cantidad de UNIDADES cargadas en el carrito para esa sección
 //   (ej.: "Empanadas 36"), así no hay que abrir cada solapa para saber qué hay cargado.
-//   - Cuenta por grupo igual que las solapas (grupoDeCategoria, sin distinguir mayúsculas).
+//   - Cuenta por sección igual que las solapas (seccionDeCategoria, sin distinguir mayúsculas).
 //   - No cuenta el descuento por docena (producto 999) ni la categoría "sistema".
 //   - Solo cambia el texto de un <span> que ya existe; no redibuja las solapas.
 //   La llama actualizarResumenCarrito, que corre ante cualquier cambio del carrito.
 // -----------------------------------------------------------------------------
 function actualizarContadoresSolapas() {
-  const unidadesPorGrupo = {};
+  const unidadesPorSeccion = {};
   Object.keys(carrito).forEach(idProd => {
     if (Number(idProd) === 999) return;
     const cant = Number(carrito[idProd]) || 0;
@@ -691,12 +692,12 @@ function actualizarContadoresSolapas() {
     if (!p) return;
     const cat = cacheCategorias.find(c => Number(c.id) === Number(p.id_categoria || p.idCategoria));
     if (!cat || esCategoriaSistema(cat)) return;
-    const clave = grupoDeCategoria(cat).toLowerCase();
-    unidadesPorGrupo[clave] = (unidadesPorGrupo[clave] || 0) + cant;
+    const clave = seccionDeCategoria(cat).toLowerCase();
+    unidadesPorSeccion[clave] = (unidadesPorSeccion[clave] || 0) + cant;
   });
 
   document.querySelectorAll('.pos-category-tab').forEach(tab => {
-    const unidades = unidadesPorGrupo[tab.dataset.id] || 0;
+    const unidades = unidadesPorSeccion[tab.dataset.id] || 0;
     const marca = tab.querySelector('.pos-tab-count');
     if (!marca) return;
     marca.textContent = unidades;
@@ -790,8 +791,8 @@ export function actualizarResumenCarrito() {
     const precioUnidad = precios.unidad || 0;
     const subTotalProducto = cant * precioUnidad;
 
-    // grupo: las docenas se arman dentro de cada grupo de ventas (grupo_caja, o la sección si no hay): script 75.
-    lineasPedido.push({ cantidad: cant, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena, grupo: grupoDeVentas(cat) });
+    // unidadNegocio: las docenas se arman dentro de cada una (script 75).
+    lineasPedido.push({ cantidad: cant, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena, unidadNegocio: unidadDeNegocio(cat) });
 
     // Miniatura: igual que en el catálogo (ícono de reemplazo + foto encima si hay URL).
     const urlFoto = urlImagenSegura(p.imagen_url);
@@ -839,14 +840,14 @@ export function actualizarResumenCarrito() {
   poner('subtotal-pedido', formatearPesos(subtotalSinDescuento));
   poner('monto-descuento', formatearPesos(-descuentoTotal));
   poner('detalle-descuento', `(${docenasCompletas} doc.)`);
-  // Con dos o más grupos, debajo va un renglón por grupo (con uno solo el renglón de arriba ya lo dice todo).
+  // Con dos o más unidades de negocio, debajo va un renglón por unidad de negocio (con una sola el renglón de arriba ya lo dice todo).
   // Se borran los del dibujo anterior antes de volver a armarlos.
   const dl = document.getElementById('pos-desglose');
   dl?.querySelectorAll('.pos-desglose-grupo').forEach(el => el.remove());
   if (descuentos.length > 1) {
     dl?.insertAdjacentHTML('beforeend', descuentos.map(d => `
       <div class="pos-desglose-desc pos-desglose-grupo">
-        <dt>${esc(titularGrupo(d.grupo))} · ${d.docenas} doc.</dt>
+        <dt>${esc(titularNombre(d.unidadNegocio))} · ${d.docenas} doc.</dt>
         <dd>${formatearPesos(-d.descuento)}</dd>
       </div>`).join(''));
   }

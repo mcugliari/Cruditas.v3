@@ -8,7 +8,7 @@ import { navegarA } from './main.js';
 import { obtenerPedidoParaImprimir, imprimirComprobante } from './impresion.js';
 import { btnFila, itemMenuMas } from './menuMas.js';   // botones de la fila y menú "Más"
 import { puedeAlMenos } from './roles.js';   // el rol decide si se ve "Anular pedido"
-import { titularGrupo } from './precios.js';   // nombre visible del grupo en el renglón de descuento por docena
+import { titularNombre } from './precios.js';   // nombre visible de la unidad de negocio en el renglón de descuento por docena
 import { telefonoParaWhatsApp } from './telefono.js';   // teléfono del cliente -> formato de WhatsApp
 import { esPedidoNuevoSinVer, marcarVistos, marcarTodosVistos } from './avisoPedidos.js';   // "NUEVO" / visto de los pedidos web
 import { pedirMotivoAnulacion } from './motivoAnulacion.js';   // ventana que pide el motivo al anular
@@ -1176,7 +1176,7 @@ export async function verDetallePedido(idPedido) {
   try {
     const { data: pedido, error } = await supabaseAdmin
       .from('TB_TPEDIDOS')
-      .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(cantidad, precioUnitario, subTotal, grupo_descuento, TB_BPRODUCTOS(nombre, TB_BCATEGORIAS(nombre)))')
+      .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(cantidad, precioUnitario, subTotal, id_unidad_negocio, TB_BUNIDADES_NEGOCIO(nombre), TB_BPRODUCTOS(nombre, TB_BCATEGORIAS(nombre)))')
       .eq('id', idPedido)
       .single();
 
@@ -1238,22 +1238,22 @@ export async function verDetallePedido(idPedido) {
       imprimirComprobante(pedidoObj, false);
     };
     
-    // El renglón de descuento por docena (el que trae `grupo_descuento`) va siempre al final, aunque la base
+    // El renglón de descuento por docena (el que trae `id_unidad_negocio`) va siempre al final, aunque la base
     // devuelva las líneas en otro orden (pasa en algunos pedidos viejos). sort() es estable: el resto no se mueve.
     const items = [...(pedido.TB_DPEDIDOS || [])]
-      .sort((a, b) => (a.grupo_descuento != null) - (b.grupo_descuento != null));
+      .sort((a, b) => (a.id_unidad_negocio != null) - (b.id_unidad_negocio != null));
     const htmlItems = items.length > 0 
       ? items.map(item => {
           // Renglón de descuento por docena (script 75): una línea por grupo. En ese renglón `cantidad` son las
-          // DOCENAS completas del grupo (no unidades) y `grupo_descuento` dice a qué grupo corresponde.
-          const esDescuento = item.grupo_descuento != null;
+          // DOCENAS completas (no unidades) e `id_unidad_negocio` dice a qué unidad de negocio corresponde.
+          const esDescuento = item.id_unidad_negocio != null;
           const esDocena = esDescuento || (item.cantidad >= 12 && (item.cantidad % 12 === 0));
           const etiquetaCant = esDescuento
             ? `${item.cantidad} doc.`
             : (esDocena ? `${item.cantidad / 12} doc.` : `${item.cantidad} u.`);
           const nombreCategoria = item.TB_BPRODUCTOS?.TB_BCATEGORIAS?.nombre || '';
           const nombreItem = esDescuento
-            ? `${item.TB_BPRODUCTOS?.nombre || 'Descuento por Docena'} · ${titularGrupo(item.grupo_descuento)}`
+            ? `${item.TB_BPRODUCTOS?.nombre || 'Descuento por Docena'} · ${titularNombre(item.TB_BUNIDADES_NEGOCIO?.nombre)}`
             : (item.TB_BPRODUCTOS?.nombre || 'Producto');
           
           return `
