@@ -1176,7 +1176,7 @@ export async function verDetallePedido(idPedido) {
   try {
     const { data: pedido, error } = await supabaseAdmin
       .from('TB_TPEDIDOS')
-      .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(cantidad, precioUnitario, subTotal, id_unidad_negocio, TB_BUNIDADES_NEGOCIO(nombre), TB_BPRODUCTOS(nombre, TB_BCATEGORIAS(nombre)))')
+      .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(cantidad, precioUnitario, subTotal, id_unidad_negocio, TB_BUNIDADES_NEGOCIO(nombre), TB_BGRUPOS_DOCENA(nombre), TB_BPRODUCTOS(nombre, TB_BCATEGORIAS(nombre)))')
       .eq('id', idPedido)
       .single();
 
@@ -1245,7 +1245,8 @@ export async function verDetallePedido(idPedido) {
     const htmlItems = items.length > 0 
       ? items.map(item => {
           // Renglón de descuento por docena (script 75): una línea por grupo. En ese renglón `cantidad` son las
-          // DOCENAS completas (no unidades) e `id_unidad_negocio` dice a qué unidad de negocio corresponde.
+          // DOCENAS completas (no unidades). Se muestra el grupo de docena; los pedidos anteriores al script 86
+          // no lo tienen y muestran la unidad de negocio.
           const esDescuento = item.id_unidad_negocio != null;
           const esDocena = esDescuento || (item.cantidad >= 12 && (item.cantidad % 12 === 0));
           const etiquetaCant = esDescuento
@@ -1253,7 +1254,7 @@ export async function verDetallePedido(idPedido) {
             : (esDocena ? `${item.cantidad / 12} doc.` : `${item.cantidad} u.`);
           const nombreCategoria = item.TB_BPRODUCTOS?.TB_BCATEGORIAS?.nombre || '';
           const nombreItem = esDescuento
-            ? `${item.TB_BPRODUCTOS?.nombre || 'Descuento por Docena'} · ${titularNombre(item.TB_BUNIDADES_NEGOCIO?.nombre)}`
+            ? `${item.TB_BPRODUCTOS?.nombre || 'Descuento por Docena'} · ${item.TB_BGRUPOS_DOCENA?.nombre || titularNombre(item.TB_BUNIDADES_NEGOCIO?.nombre)}`
             : (item.TB_BPRODUCTOS?.nombre || 'Producto');
           
           return `

@@ -1,9 +1,10 @@
 import { supabasePublic } from './config.js';
-import { buscarPrecio, resumirPedido, unidadDeNegocio, titularNombre } from './precios.js';
+import { buscarPrecio, resumirPedido, precioDocenaDeGrupo, titularNombre } from './precios.js';
 
 let cacheCategorias = [];
 let cacheProductos = [];
 let cachePrecios = [];
+let cachePreciosGrupo = [];   // precio de la docena por grupo (menu_publico)
 let carrito = {}; // { id_producto: cantidad }
 let bloqueDeProducto = {}; // { id_producto: id del bloque (g0, g1...) } (se arma al dibujar el menú)
 let productosDeBloque = {}; // { id del bloque: [ids de producto en el orden del menú] } (para el resumen de lo elegido)
@@ -112,6 +113,7 @@ async function cargarDatosMenu() {
     cacheCategorias = menu?.categorias || [];
     cacheProductos = menu?.productos || [];
     cachePrecios = menu?.precios || [];
+    cachePreciosGrupo = menu?.precios_grupo || [];
 
     if (cacheProductos.length === 0) {
       if (contenedor) {
@@ -366,7 +368,10 @@ function alTocarCantidad(e) {
 // Precio { unidad, docena } de un producto. La búsqueda vive en precios.js (la misma que usa el POS, con pruebas
 // automáticas en tests/). Acá no se filtra por lista: menu_publico ya devuelve los precios de UNA sola lista.
 function obtenerPrecioProductoCliente(idProd, idCat) {
-  return buscarPrecio(cachePrecios, idProd, idCat);
+  const { unidad } = buscarPrecio(cachePrecios, idProd, idCat);
+  // La docena es la del grupo de docena de la categoría (0 = no hay).
+  const cat = cacheCategorias.find(c => Number(c.id) === Number(idCat));
+  return { unidad, docena: precioDocenaDeGrupo(cachePreciosGrupo, cat?.id_grupo_docena) };
 }
 
 function cambiarCantidad(idProd, cambio) {
@@ -452,9 +457,9 @@ function obtenerResumenCarritoCliente() {
     const precioUnidad = precios.unidad || 0;
     const subTotal = cantidad * precioUnidad;
 
-    // unidad de negocio de la categoría (script 76: menu_publico trae unidad_negocio): las docenas se arman dentro de cada unidad de negocio.
+    // grupo de docena de la categoría (script 86): las docenas se arman dentro de cada grupo.
     const catProd = cacheCategorias.find(c => Number(c.id) === Number(idCatProd));
-    lineasPedido.push({ cantidad, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena, unidadNegocio: unidadDeNegocio(catProd) });
+    lineasPedido.push({ cantidad, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena, grupoDocena: catProd?.id_grupo_docena ?? null });
 
     listaItems.push({
       id: p.id,
@@ -632,13 +637,13 @@ function renderizarResumenEnModalCliente() {
   // Subtotal y descuento (solo si hay descuento por docena). Son valores ya calculados en precios.js.
   if (resumen.descuentoTotal > 0) {
     html += `<div class="fila-calculo"><span>Subtotal</span><span>${formatoPesos(resumen.subtotalSinDescuento)}</span></div>`;
-    // Un renglón por unidad de negocio con descuento (script 75: cada una tiene su docena y su descuento). Con un solo
-    // unidad de negocio se ve igual que siempre; con varias se aclara a cuál corresponde cada uno.
-    const variasUnidadesNegocio = resumen.descuentos.length > 1;
+    // Un renglón por grupo de docena con descuento. Con un solo grupo no hace falta aclarar cuál es.
+    const variosGrupos = resumen.descuentos.length > 1;
+    const nombreGrupo = (id) => cacheCategorias.find(c => c.id_grupo_docena === id)?.grupo_docena || '';
     resumen.descuentos.forEach(d => {
       html += `
       <div class="fila-desc">
-        <span><i class="fas fa-tag mr-1" aria-hidden="true"></i> Descuento por docena${variasUnidadesNegocio ? ' · ' + esc(titularNombre(d.unidadNegocio)) : ''}
+        <span><i class="fas fa-tag mr-1" aria-hidden="true"></i> Descuento por docena${variosGrupos ? ' · ' + esc(nombreGrupo(d.grupoDocena)) : ''}
           <small class="d-block">${d.docenas === 1 ? '1 docena promocional' : d.docenas + ' docenas promocionales'}</small></span>
         <span>-${formatoPesos(d.descuento)}</span>
       </div>`;

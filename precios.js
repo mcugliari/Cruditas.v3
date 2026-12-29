@@ -20,10 +20,11 @@
 //   (guardar_pedido y crear_pedido_cliente): esto solo muestra el valor en pantalla.
 //   Es el ÚNICO código del descuento: lo usan el POS (pos.js) y la página del cliente (cliente.js).
 //
-//   (script 75) LA DOCENA SE ARMA DENTRO DE CADA UNIDAD DE NEGOCIO. 12 empanadas descuentan; 6 empanadas
-//   + 6 pizzas no. Cada línea trae su `unidadNegocio` (ver unidadDeNegocio) y la fórmula de arriba se aplica
-//   una vez por unidad de negocio; el descuento del pedido es la suma. Es el mismo cálculo que hace el servidor
-//   (fn_descuento_docena_por_unidad_negocio). Líneas sin `unidadNegocio` se tratan como una sola (como antes).
+//   (script 86) LA DOCENA SE ARMA DENTRO DE CADA GRUPO DE DOCENA y el precio de la docena es uno por grupo
+//   y lista (ver precioDocenaDeGrupo). Cada línea trae su `grupoDocena` (id del grupo de la categoría): la
+//   fórmula de arriba se aplica una vez por grupo y el descuento del pedido es la suma. Sin grupo no hay docena.
+//   Sin precio de docena en la lista se cobra a precio unitario (y se avisa). Es el mismo cálculo que hace el
+//   servidor (fn_descuento_docena_por_grupo_docena).
 //
 // CÓMO SE CONECTA: lo importan pos.js (que lo re-exporta donde hacía falta), cliente.js y tests/.
 //   Tiene que estar en la MISMA carpeta que cliente.html (cliente.js lo importa con './precios.js').
@@ -37,6 +38,19 @@
 // -----------------------------------------------------------------------------
 export function unidadDeNegocio(cat) {
   return (String(cat?.unidad_negocio ?? '').trim() || 'OTROS').toUpperCase();
+}
+
+
+// -----------------------------------------------------------------------------
+// precioDocenaDeGrupo
+//   Precio de la docena de un grupo (filas de TB_DLISTA_PRECIOS_GRUPOS_DOCENA). Sin grupo o sin precio: 0.
+//   idLista vacío = sin filtrar (menu_publico ya manda una sola lista).
+// -----------------------------------------------------------------------------
+export function precioDocenaDeGrupo(preciosGrupo, idGrupo, idLista = null) {
+  if (!idGrupo) return 0;
+  const fila = (preciosGrupo || []).find(p => Number(p.id_grupo_docena) === Number(idGrupo)
+    && (!idLista || Number(p.id_lista_precio) === Number(idLista)));
+  return fila ? Number(fila.precio_docena) || 0 : 0;
 }
 
 
@@ -146,45 +160,45 @@ export function calcularSubtotalItem(cantidad, precios, permiteDocena = true) {
 
 // -----------------------------------------------------------------------------
 // calcularDescuentoDocena
-//   Recibe las líneas que PERMITEN docena: [{ cantidad, precioUnidad, precioDocena, unidadNegocio }].
-//   Las docenas se arman DENTRO de cada unidad de negocio (script 75): productos de unidades de negocio distintas nunca
-//   se juntan para completar una docena. Dentro de una unidad de negocio, cada gusto ahorra lo que le corresponde
-//   según SU precio y se descuenta solo la parte que entra en docenas completas (las unidades
-//   sueltas no se descuentan). Líneas sin `unidadNegocio` = una sola (el comportamiento anterior).
-//   Sin precio de docena (0) la línea no ahorra, pero sus unidades igual cuentan para completar docenas.
-//   Devuelve { docenasCompletas, descuentoTotal, descuentos }:
-//     docenasCompletas -> docenas completas de todas las unidades de negocio
+//   Recibe las líneas que PERMITEN docena: [{ cantidad, precioUnidad, precioDocena, grupoDocena }].
+//   Las docenas se arman DENTRO de cada grupo de docena: grupos distintos nunca se juntan, y las líneas sin
+//   grupo no arman docena. Dentro de un grupo, cada gusto ahorra según SU precio y solo por la parte que entra
+//   en docenas completas.
+//   Devuelve { docenasCompletas, descuentoTotal, descuentos, sinPrecio }:
+//     docenasCompletas -> docenas completas de todos los grupos
 //     descuentoTotal   -> suma de los descuentos, en centavos y nunca negativo
-//     descuentos       -> [{ unidadNegocio, docenas, descuento }] solo de las que tienen descuento > 0
+//     descuentos       -> [{ grupoDocena, docenas, descuento }] solo de los que tienen descuento > 0
 //                         (una línea del producto 999 por cada uno en la base)
+//     sinPrecio        -> grupos que completan una docena pero no tienen precio de docena (para avisar)
 // -----------------------------------------------------------------------------
 export function calcularDescuentoDocena(lineas) {
-  // Se separan las líneas por unidad de negocio.
-  const porUnidadNegocio = new Map();
+  const porGrupo = new Map();
   lineas.forEach(l => {
-    const u = l.unidadNegocio ?? '';
-    if (!porUnidadNegocio.has(u)) porUnidadNegocio.set(u, []);
-    porUnidadNegocio.get(u).push(l);
+    if (!l.grupoDocena) return;   // sin grupo de docena
+    if (!porGrupo.has(l.grupoDocena)) porGrupo.set(l.grupoDocena, []);
+    porGrupo.get(l.grupoDocena).push(l);
   });
 
   let docenasCompletas = 0;
   let descuentoTotal = 0;
   const descuentos = [];
-  porUnidadNegocio.forEach((lineasDeUnidadNegocio, unidadNegocio) => {
-    const r = descuentoDeUnaUnidadNegocio(lineasDeUnidadNegocio);
+  const sinPrecio = [];
+  porGrupo.forEach((lineasDelGrupo, grupoDocena) => {
+    const r = descuentoDeUnGrupo(lineasDelGrupo);
     docenasCompletas += r.docenasCompletas;
-    // Igual que el servidor: una unidad de negocio sin ahorro (docena más cara que 12 sueltas) no genera renglón.
+    if (r.docenasCompletas > 0 && !lineasDelGrupo.some(l => l.precioDocena > 0)) sinPrecio.push(grupoDocena);
+    // Igual que el servidor: un grupo sin ahorro (docena más cara que 12 sueltas) no genera renglón.
     if (r.descuentoTotal > 0) {
       descuentoTotal += r.descuentoTotal;
-      descuentos.push({ unidadNegocio, docenas: r.docenasCompletas, descuento: r.descuentoTotal });
+      descuentos.push({ grupoDocena, docenas: r.docenasCompletas, descuento: r.descuentoTotal });
     }
   });
 
-  return { docenasCompletas, descuentoTotal: Math.round(descuentoTotal * 100) / 100, descuentos };
+  return { docenasCompletas, descuentoTotal: Math.round(descuentoTotal * 100) / 100, descuentos, sinPrecio };
 }
 
-// Fórmula ponderada para las líneas de UNA unidad de negocio (es la fórmula de siempre; solo que ahora se llama por cada una).
-function descuentoDeUnaUnidadNegocio(lineas) {
+// Fórmula ponderada para las líneas de UN grupo de docena (la fórmula de siempre).
+function descuentoDeUnGrupo(lineas) {
   const unidades = lineas.reduce((suma, l) => suma + l.cantidad, 0);
   const docenasCompletas = Math.floor(unidades / 12);
   if (docenasCompletas === 0) return { docenasCompletas: 0, descuentoTotal: 0 };
@@ -203,11 +217,11 @@ function descuentoDeUnaUnidadNegocio(lineas) {
 // -----------------------------------------------------------------------------
 // resumirPedido
 //   Totales del pedido a partir de sus líneas:
-//     lineas = [{ cantidad, precioUnidad, precioDocena, permiteDocena, unidadNegocio }]  (una por producto)
-//   `unidadNegocio` = unidadDeNegocio de la categoría del producto (si falta, todas cuentan como una).
-//   Devuelve { unidades, subtotal, docenasCompletas, descuentoTotal, descuentos, total }.
+//     lineas = [{ cantidad, precioUnidad, precioDocena, permiteDocena, grupoDocena }]  (una por producto)
+//   `grupoDocena` = id_grupo_docena de la categoría del producto (si falta, la línea no arma docena).
+//   Devuelve { unidades, subtotal, docenasCompletas, descuentoTotal, descuentos, sinPrecio, total }.
 //   El subtotal es la suma de cantidad x precio unitario de TODAS las líneas; el descuento
-//   considera solo las que permiten docena, una unidad de negocio por vez. Es lo que muestra el panel "Pedido Actual".
+//   considera solo las que permiten docena, un grupo por vez. Es lo que muestra el panel "Pedido Actual".
 // -----------------------------------------------------------------------------
 export function resumirPedido(lineas) {
   let unidades = 0;
@@ -218,10 +232,10 @@ export function resumirPedido(lineas) {
     unidades += l.cantidad;
     subtotal += l.cantidad * l.precioUnidad;
     if (l.permiteDocena) {
-      lineasDocena.push({ cantidad: l.cantidad, precioUnidad: l.precioUnidad, precioDocena: l.precioDocena || 0, unidadNegocio: l.unidadNegocio });
+      lineasDocena.push({ cantidad: l.cantidad, precioUnidad: l.precioUnidad, precioDocena: l.precioDocena || 0, grupoDocena: l.grupoDocena });
     }
   });
 
-  const { docenasCompletas, descuentoTotal, descuentos } = calcularDescuentoDocena(lineasDocena);
-  return { unidades, subtotal, docenasCompletas, descuentoTotal, descuentos, total: subtotal - descuentoTotal };
+  const { docenasCompletas, descuentoTotal, descuentos, sinPrecio } = calcularDescuentoDocena(lineasDocena);
+  return { unidades, subtotal, docenasCompletas, descuentoTotal, descuentos, sinPrecio, total: subtotal - descuentoTotal };
 }

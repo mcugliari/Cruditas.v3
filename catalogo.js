@@ -11,14 +11,15 @@ import { supabaseAdmin } from './config.js';
 export async function cargarCategorias(orden = 'id') {
   const { data, error } = await supabaseAdmin
     .from('TB_BCATEGORIAS')
-    .select('*, TB_BSECCIONES(nombre), TB_BUNIDADES_NEGOCIO(nombre)')
+    .select('*, TB_BSECCIONES(nombre), TB_BUNIDADES_NEGOCIO(nombre), TB_BGRUPOS_DOCENA(nombre)')
     .order(orden, { ascending: true });
   if (error) return { data: null, error };
 
   const categorias = (data || []).map(c => ({
     ...c,
     seccion: c.TB_BSECCIONES?.nombre || '',
-    unidad_negocio: c.TB_BUNIDADES_NEGOCIO?.nombre || ''
+    unidad_negocio: c.TB_BUNIDADES_NEGOCIO?.nombre || '',
+    grupo_docena: c.TB_BGRUPOS_DOCENA?.nombre || ''   // opcional: hay categorías sin grupo
   }));
   // Las dos son obligatorias en la base. Si un nombre no llega (permisos), se informa como error: seguir
   // mostraría mal las solapas y el descuento por docena sin que nadie se entere.

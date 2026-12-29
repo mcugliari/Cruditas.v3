@@ -4,7 +4,7 @@ import { supabaseAdmin } from './config.js';
 // docenasUnidadNegocio.js  ·  ¿Tiene sentido mostrar «docenas» para una unidad de negocio?
 //
 // REGLA (decidida el 17/12/2026): las docenas de una unidad de negocio se muestran SOLO si TODOS sus productos
-// permiten docena (`m_permite_docena`). En una unidad de negocio mezclada (por ejemplo, pizzas donde solo unas pizzetas
+// pueden armar docena: permiten docena (`m_permite_docena`) Y su categoría tiene grupo de docena. En una unidad de negocio mezclada (por ejemplo, pizzas donde solo unas pizzetas
 // tienen docena) esa cifra cubre una parte de las unidades y confunde, así que se deja vacía.
 // El TOTAL de docenas suma solo las unidades de negocio que cumplen la regla (con una aclaración en pantalla).
 //
@@ -20,7 +20,7 @@ export const claveUnidadNegocio = (unidadNegocio) => String(unidadNegocio ?? '')
 // Normaliza un nombre que ya viene escrito (selector, filas de los reportes) para compararlo con el catálogo.
 export const normalizarClaveUnidadNegocio = (u) => String(u ?? '').trim().toUpperCase();
 
-// Devuelve { porUnidadNegocio: Map(unidad de negocio → true si TODOS sus productos permiten docena),
+// Devuelve { porUnidadNegocio: Map(unidad de negocio → true si TODOS sus productos arman docena),
 //            todos:  true si lo cumplen todas las del catálogo,
 //            alguno: true si lo cumple al menos una,
 //            mezcla: true si alguna unidad de negocio tiene productos con docena y otros sin ella }.
@@ -34,7 +34,7 @@ export async function cargarDocenasPorUnidadNegocio() {
     for (let desde = 0; ; desde += 1000) {
       const { data, error } = await supabaseAdmin
         .from('TB_BPRODUCTOS')
-        .select('id, id_categoria, m_permite_docena, TB_BCATEGORIAS(TB_BUNIDADES_NEGOCIO(nombre))')
+        .select('id, id_categoria, m_permite_docena, TB_BCATEGORIAS(id_grupo_docena, TB_BUNIDADES_NEGOCIO(nombre))')
         .order('id', { ascending: true })
         .range(desde, desde + 999);
       if (error) throw error;
@@ -49,7 +49,7 @@ export async function cargarDocenasPorUnidadNegocio() {
       const clave = claveUnidadNegocio(cat.TB_BUNIDADES_NEGOCIO?.nombre);
       const c = cuentas.get(clave) ?? { total: 0, conDocena: 0 };
       c.total += 1;
-      if (p.m_permite_docena) c.conDocena += 1;
+      if (p.m_permite_docena && cat.id_grupo_docena) c.conDocena += 1;   // sin grupo no arma docenas
       cuentas.set(clave, c);
     });
     const porUnidadNegocio = new Map([...cuentas].map(([u, c]) => [u, c.total === c.conDocena]));

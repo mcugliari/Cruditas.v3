@@ -14,7 +14,7 @@ export async function obtenerPedidoParaImprimir(idPedido) {
   // Se agregan id, id_categoria e id_producto al SELECT para que el filtro funcione
   const { data: pedido, error } = await supabaseAdmin
     .from('TB_TPEDIDOS')
-    .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(id_producto, cantidad, precioUnitario, subTotal, TB_BUNIDADES_NEGOCIO(nombre), TB_BPRODUCTOS(id, id_categoria, nombre, TB_BCATEGORIAS(nombre)))')
+    .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(id_producto, cantidad, precioUnitario, subTotal, TB_BUNIDADES_NEGOCIO(nombre), TB_BGRUPOS_DOCENA(nombre), TB_BPRODUCTOS(id, id_categoria, nombre, TB_BCATEGORIAS(nombre)))')
     .eq('id', idPedido)
     .single();
 
@@ -85,10 +85,13 @@ export function imprimirComprobante(pedido, esComandaCocina = false, esModificad
 
     // Renglón de descuento exclusivo para el comprobante del cliente
     if (esDescuento) {
+      // Grupo de docena; los pedidos anteriores al script 86 solo tienen la unidad de negocio.
+      const unidad = item.TB_BUNIDADES_NEGOCIO?.nombre;
+      const grupo = item.TB_BGRUPOS_DOCENA?.nombre || (unidad ? titularNombre(unidad) : '');
       return `
         <div class="linea-item text-danger" style="color: #dc3545;">
           <span class="cant">${item.cantidad} doc.</span>
-          <span class="nombre">${esc(item.TB_BUNIDADES_NEGOCIO?.nombre ? 'Desc. docena · ' + titularNombre(item.TB_BUNIDADES_NEGOCIO.nombre) : 'Descuento por Docena')}</span>
+          <span class="nombre">${esc(grupo ? 'Desc. docena · ' + grupo : 'Descuento por Docena')}</span>
           <span class="precio">${formatearPesos(-Math.abs(item.subTotal))}</span>
         </div>
       `;

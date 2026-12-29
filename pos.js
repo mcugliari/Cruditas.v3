@@ -15,7 +15,7 @@ import { abrirModalCobro } from './cobro.js';
 import { leerPreferenciasImpresion } from './preferencias.js';
 import { imprimirAutomatico } from './impresion.js';
 import { mostrarAvisoConAccion, cerrarAvisoAccion } from './avisoAccion.js';
-import { buscarPrecio, calcularDescuentoDocena, listaTienePrecios, resumirPedido, unidadDeNegocio, titularNombre } from './precios.js';
+import { buscarPrecio, calcularDescuentoDocena, listaTienePrecios, resumirPedido, precioDocenaDeGrupo, titularNombre } from './precios.js';
 import { cargarCategorias } from './catalogo.js';
 
 // calcularSubtotalItem se mudó a precios.js; se vuelve a exportar acá por si algún archivo lo importaba desde pos.js.
@@ -200,8 +200,9 @@ export async function cargarPOS() {
   const { data: categorias, error: errorCategorias } = await cargarCategorias('id');
   const { data: productos, error: errorProductos } = await supabaseAdmin.from('TB_BPRODUCTOS').select('*').order('id');
   const { data: precios, error: errorPrecios } = await supabaseAdmin.from('TB_DLISTA_PRECIOS').select('*').eq('id_lista_precio', idLista);
+  const { data: preciosGrupo, error: errorPreciosGrupo } = await supabaseAdmin.from('TB_DLISTA_PRECIOS_GRUPOS_DOCENA').select('*').eq('id_lista_precio', idLista);
 
-  if (errorCategorias || errorProductos || errorPrecios) {
+  if (errorCategorias || errorProductos || errorPrecios || errorPreciosGrupo) {
     // Si falla la carga NO se reemplaza el catálogo por uno vacío (antes pasaba, por ejemplo al
     // recargar justo después de guardar un pedido): se conserva el que ya estaba y se avisa.
     const hayCatalogo = Array.isArray(cacheProductos) && cacheProductos.length > 0;
@@ -218,6 +219,7 @@ export async function cargarPOS() {
   setCacheCategorias(categorias || []);
   setCacheProductos(productos || []);
   setCachePrecios(precios || []);
+  cachePreciosGrupo = preciosGrupo || [];
   idListaCargada = idLista;   // (F2) de qué lista son los precios que quedaron en el caché
 
   renderizarGrillaPOS();
@@ -236,6 +238,7 @@ export async function cargarPOS() {
 //   cargarPOS lo borra apenas una carga sale bien.
 // -----------------------------------------------------------------------------
 let errorCargaPOS = null;          // texto del error actual (null = sin error)
+let cachePreciosGrupo = [];        // precios de docena por grupo de la lista cargada
 let idListaCargada = null;         // lista de precios del último catálogo cargado BIEN (null = todavía ninguno)
 let selectsCargados = false;       // ¿alguna vez se cargaron bien clientes y listas?
 let reintentandoCarga = false;
@@ -586,7 +589,10 @@ export function renderizarGrillaPOS() {
 export function obtenerPrecioProducto(idProd, idCat, idLista = null) {
   const idL = idLista ? Number(idLista) : Number(document.getElementById('select-lista-pedido')?.value || 0);
   // sinRespaldo: si la lista elegida no tiene filas, da 0 (no se usan los precios de otra lista).
-  return buscarPrecio(cachePrecios, idProd, idCat, idL, { sinRespaldo: true });
+  const { unidad } = buscarPrecio(cachePrecios, idProd, idCat, idL, { sinRespaldo: true });
+  // La docena no sale de la categoría: es la del grupo de docena en esa lista (0 = no hay).
+  const cat = cacheCategorias.find(c => Number(c.id) === Number(idCat));
+  return { unidad, docena: unidad ? precioDocenaDeGrupo(cachePreciosGrupo, cat?.id_grupo_docena, idL) : 0 };
 }
 
 // -----------------------------------------------------------------------------
@@ -791,8 +797,8 @@ export function actualizarResumenCarrito() {
     const precioUnidad = precios.unidad || 0;
     const subTotalProducto = cant * precioUnidad;
 
-    // unidadNegocio: las docenas se arman dentro de cada una (script 75).
-    lineasPedido.push({ cantidad: cant, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena, unidadNegocio: unidadDeNegocio(cat) });
+    // grupoDocena: las docenas se arman dentro de cada grupo (script 86).
+    lineasPedido.push({ cantidad: cant, precioUnidad, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena, grupoDocena: cat?.id_grupo_docena ?? null });
 
     // Miniatura: igual que en el catálogo (ícono de reemplazo + foto encima si hay URL).
     const urlFoto = urlImagenSegura(p.imagen_url);
@@ -827,11 +833,21 @@ export function actualizarResumenCarrito() {
 
   // 2. Totales y descuento por docena combinada (funciones puras de precios.js)
   const {
-    unidades: totalItems, subtotal: subtotalSinDescuento, docenasCompletas, descuentoTotal, descuentos, total: montoTotalFinal
+    unidades: totalItems, subtotal: subtotalSinDescuento, descuentoTotal, descuentos, sinPrecio, total: montoTotalFinal
   } = resumirPedido(lineasPedido);
 
   html += '</ul>';
-  if (contenedorItems) contenedorItems.innerHTML = html;
+
+  // Nombre de un grupo de docena, tomado de cualquiera de sus categorías.
+  const nombreGrupo = (id) => cacheCategorias.find(c => c.id_grupo_docena === id)?.grupo_docena || 'Grupo de docena';
+  // Aviso (no bloquea): se completó una docena pero la lista no tiene precio para ese grupo.
+  // Va dentro del carrito, arriba, para no mover las filas del panel.
+  const avisoSinPrecio = sinPrecio.map(id => `
+    <p class="alert alert-warning py-2 px-2 mb-2" role="status" style="font-size: 15px">
+      <i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>
+      <strong>${esc(nombreGrupo(id))}</strong> no tiene precio de docena en esta lista: se cobra por unidad.
+    </p>`).join('');
+  if (contenedorItems) contenedorItems.innerHTML = avisoSinPrecio + html;
 
   const textoTotal = formatearPesos(montoTotalFinal);
   poner('cant-total-items', totalItems);
@@ -839,15 +855,16 @@ export function actualizarResumenCarrito() {
   // Desglose (solo si hay descuento): primero el Subtotal, después el Descuento, y recién abajo el total.
   poner('subtotal-pedido', formatearPesos(subtotalSinDescuento));
   poner('monto-descuento', formatearPesos(-descuentoTotal));
-  poner('detalle-descuento', `(${docenasCompletas} doc.)`);
-  // Con dos o más unidades de negocio, debajo va un renglón por unidad de negocio (con una sola el renglón de arriba ya lo dice todo).
+  // Solo se cuentan las docenas que efectivamente tienen descuento.
+  poner('detalle-descuento', `(${descuentos.reduce((n, d) => n + d.docenas, 0)} doc.)`);
+  // Con dos o más grupos de docena, debajo va un renglón por grupo (con uno solo el renglón de arriba ya lo dice todo).
   // Se borran los del dibujo anterior antes de volver a armarlos.
   const dl = document.getElementById('pos-desglose');
   dl?.querySelectorAll('.pos-desglose-grupo').forEach(el => el.remove());
   if (descuentos.length > 1) {
     dl?.insertAdjacentHTML('beforeend', descuentos.map(d => `
       <div class="pos-desglose-desc pos-desglose-grupo">
-        <dt>${esc(titularNombre(d.unidadNegocio))} · ${d.docenas} doc.</dt>
+        <dt>${esc(nombreGrupo(d.grupoDocena))} · ${d.docenas} doc.</dt>
         <dd>${formatearPesos(-d.descuento)}</dd>
       </div>`).join(''));
   }

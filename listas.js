@@ -31,7 +31,7 @@ function hayCambiosSinGuardar() {
 // ¿La ventana "Agregar Excepción" está abierta con algo cargado? Abierta y vacía no cuenta.
 function hayPrecioEspecialSinGuardar() {
   if (!document.getElementById('modal-precio-especial')?.classList.contains('show')) return false;
-  return ['modal-especial-producto', 'modal-especial-unidad', 'modal-especial-docena']
+  return ['modal-especial-producto', 'modal-especial-unidad']
     .some(id => document.getElementById(id)?.value);
 }
 
@@ -70,24 +70,26 @@ window.addEventListener('beforeunload', (e) => {
   e.returnValue = '';   // algunos navegadores solo muestran el aviso si esto está definido
 });
 
-// Marca en amarillo (y con la etiqueta "Sin guardar") las filas cuyo precio se tocó, en las dos tablas.
+// Marca en amarillo (y con la etiqueta "Sin guardar") las filas cuyo precio se tocó, en las tres tablas.
 // Se registra UNA sola vez: las tablas se redibujan, pero cada <tbody> es siempre el mismo.
-// Cada fila tiene dos casilleros numéricos, en este orden: unidad y docena.
 function iniciarMarcaCambios() {
-  ['tabla-precios-categorias-body', 'tabla-precios-productos-body'].forEach(idTabla => {
+  ['tabla-precios-categorias-body', 'tabla-precios-grupos-body', 'tabla-precios-productos-body'].forEach(idTabla => {
     const tbody = document.getElementById(idTabla);
     if (!tbody || tbody.dataset.marcaCambios) return;
     tbody.dataset.marcaCambios = '1';
     tbody.addEventListener('input', (e) => {
       const fila = e.target.closest('tr');
       if (!fila) return;
-      const [un, doc] = fila.querySelectorAll('input[type="number"]');
-      fila.classList.toggle('fila-modificada', un.value !== fila.dataset.origUn || doc.value !== fila.dataset.origDoc);
+      // defaultValue es el valor con el que se dibujó la fila, o sea lo que está guardado.
+      const cambiada = Array.from(fila.querySelectorAll('input[type="number"]')).some(i => i.value !== i.defaultValue);
+      fila.classList.toggle('fila-modificada', cambiada);
     });
-    // El "Guardar" de las excepciones se atiende acá (no hace falta tocar main.js).
+    // El "Guardar" de grupos y excepciones se atiende acá (no hace falta tocar main.js).
     tbody.addEventListener('click', (e) => {
-      const boton = e.target.closest('[data-action="guardar-precio-prod"]');
-      if (boton) guardarPrecioExcepcion(boton);
+      const excepcion = e.target.closest('[data-action="guardar-precio-prod"]');
+      if (excepcion) guardarPrecioExcepcion(excepcion);
+      const grupo = e.target.closest('[data-action="guardar-precio-grupo"]');
+      if (grupo) guardarPrecioGrupo(grupo);
     });
   });
 }
@@ -417,13 +419,11 @@ export async function cargarMatrizPrecios({ descartar: descartarCambios = false 
   tbodyCat.innerHTML = categorias.map(cat => {
     const p = preciosExistentes.find(x => x.id_categoria == cat.id && x.id_producto === null) || {};
     const un = p.precio_unidad ?? '';
-    const doc = p.precio_docena ?? '';
 
     return `
-      <tr data-orig-un="${un}" data-orig-doc="${doc}">
+      <tr>
         <td class="font-weight-bold">${esc(cat.nombre)}</td>
         <td><input type="number" step="0.01" class="form-control form-control-sm text-right" id="cat-un-${cat.id}" value="${un}" placeholder="0.00"></td>
-        <td><input type="number" step="0.01" class="form-control form-control-sm text-right" id="cat-doc-${cat.id}" value="${doc}" placeholder="-"></td>
         <td class="text-center">
           <button class="btn btn-accion btn-accion-pagar" data-action="guardar-precio-cat" data-cat="${cat.id}" data-detalle="${p.id || 'null'}">
             <i class="fas fa-save"></i> Guardar
@@ -433,9 +433,11 @@ export async function cargarMatrizPrecios({ descartar: descartarCambios = false 
     `;
   }).join('');
 
+  await dibujarPreciosGrupo(idLista, categorias, preciosExistentes);
+
   const tbodyProd = document.getElementById('tabla-precios-productos-body');
   if (preciosProd.length === 0) {
-    tbodyProd.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">No hay precios especiales asignados.</td></tr>`;
+    tbodyProd.innerHTML = `<tr><td colspan="3" class="text-center text-muted py-3">No hay precios especiales asignados.</td></tr>`;
     reponerPendientes();
     return;
   }
@@ -444,15 +446,13 @@ export async function cargarMatrizPrecios({ descartar: descartarCambios = false 
     const prod = (productos || []).find(x => x.id == p.id_producto) || { nombre: 'Producto #' + p.id_producto };
     const catNombre = prod.TB_BCATEGORIAS?.nombre;
     const un = p.precio_unidad ?? '';
-    const doc = p.precio_docena ?? '';
     return `
-      <tr data-orig-un="${un}" data-orig-doc="${doc}">
+      <tr>
         <td class="font-weight-bold">
           ${esc(prod.nombre)}
           ${catNombre ? `<br><small class="text-muted font-weight-normal">${esc(catNombre)}</small>` : ''}
         </td>
         <td><input type="number" step="0.01" class="form-control form-control-sm text-right" id="prod-un-${p.id}" value="${un}" placeholder="0.00"></td>
-        <td><input type="number" step="0.01" class="form-control form-control-sm text-right" id="prod-doc-${p.id}" value="${doc}" placeholder="-"></td>
         <td class="text-center">
           <div class="acciones-fila d-flex flex-column flex-xl-row justify-content-center">
             <button class="btn btn-accion btn-accion-pagar" data-action="guardar-precio-prod" data-id="${p.id}">
@@ -469,15 +469,63 @@ export async function cargarMatrizPrecios({ descartar: descartarCambios = false 
   reponerPendientes();
 }
 
+// Panel "Precios por grupo de docena": un precio de docena por grupo en la lista elegida.
+// Guarda en la fila el unitario más bajo y más alto de sus productos, para revisar el precio al guardar.
+async function dibujarPreciosGrupo(idLista, categorias, precios) {
+  const tbody = document.getElementById('tabla-precios-grupos-body');
+  if (!tbody) return;
+  const [grupos, preciosGrupo, productos] = await Promise.all([
+    supabaseAdmin.from('TB_BGRUPOS_DOCENA').select('*, TB_BUNIDADES_NEGOCIO(nombre)').order('id'),
+    supabaseAdmin.from('TB_DLISTA_PRECIOS_GRUPOS_DOCENA').select('*').eq('id_lista_precio', idLista),
+    supabaseAdmin.from('TB_BPRODUCTOS').select('id, id_categoria, m_permite_docena')
+  ]);
+  if (grupos.error || preciosGrupo.error || productos.error) {
+    tbody.innerHTML = '<tr><td colspan="3" class="text-center text-danger py-3">No se pudieron cargar los precios por grupo.</td></tr>';
+    return;
+  }
+  if (!grupos.data.length) {
+    tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">No hay grupos de docena.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = grupos.data.map(g => {
+    const idsCategorias = categorias.filter(c => c.id_grupo_docena === g.id).map(c => c.id);
+    // Precio unitario de cada producto del grupo: el propio si tiene excepción, si no el de su categoría.
+    const unitarios = productos.data
+      .filter(p => p.m_permite_docena && idsCategorias.includes(p.id_categoria))
+      .map(p => Number((precios.find(x => x.id_producto === p.id)
+        || precios.find(x => x.id_producto === null && x.id_categoria === p.id_categoria))?.precio_unidad || 0))
+      .filter(n => n > 0);
+    const doc = preciosGrupo.data.find(x => x.id_grupo_docena === g.id)?.precio_docena ?? '';
+    const falta = doc === '' && unitarios.length > 0;
+    return `
+      <tr data-min="${unitarios.length ? Math.min(...unitarios) : ''}" data-max="${unitarios.length ? Math.max(...unitarios) : ''}">
+        <td class="font-weight-bold">
+          ${esc(g.nombre)}
+          <br><small class="text-muted font-weight-normal" style="font-size: 15px">${esc(g.TB_BUNIDADES_NEGOCIO?.nombre || '')}</small>
+          ${falta ? '<br><span class="badge badge-warning" style="font-size: 15px"><i class="fas fa-exclamation-triangle mr-1"></i>Sin precio: se cobra por unidad</span>' : ''}
+        </td>
+        <td><input type="number" step="0.01" class="form-control form-control-sm text-right" id="grp-doc-${g.id}" value="${doc}" placeholder="-" aria-label="Precio de la docena de ${esc(g.nombre)}"></td>
+        <td class="text-center">
+          <button type="button" class="btn btn-accion btn-accion-pagar" data-action="guardar-precio-grupo" data-grupo="${g.id}">
+            <i class="fas fa-save"></i> Guardar
+          </button>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
 // Aviso ANTES de guardar (no bloquea: se puede "Guardar igual") cuando el precio de la docena parece mal
-// cargado. El precio de la docena es lo que cuestan las 12 unidades JUNTAS. La regla vive en precios.js
-// (avisoPrecioDocena, con sus pruebas). Devuelve true si hay que seguir con el guardado.
-async function confirmarPrecioDocena(nombre, precioUnidad, precioDocena) {
-  const aviso = avisoPrecioDocena(precioUnidad, precioDocena);
-  if (!aviso) return true;
-  const texto = aviso === 'menor_que_unidad'
-    ? `${nombre}: la docena (${formatearPesos(precioDocena)}) sale menos que una sola unidad (${formatearPesos(precioUnidad)}).`
-    : `${nombre}: la docena (${formatearPesos(precioDocena)}) sale más que 12 unidades sueltas (${formatearPesos(Number(precioUnidad) * 12)}), así que no genera descuento.`;
+// cargado. Se compara contra los unitarios de todo el grupo: contra el más caro ("menos que una unidad")
+// y contra el más barato ("no genera ahorro"). La regla vive en precios.js (avisoPrecioDocena).
+async function confirmarPrecioDocena(nombre, minimo, maximo, precioDocena) {
+  let texto = '';
+  if (avisoPrecioDocena(maximo, precioDocena) === 'menor_que_unidad') {
+    texto = `${nombre}: la docena (${formatearPesos(precioDocena)}) sale menos que una sola unidad (${formatearPesos(maximo)}).`;
+  } else if (avisoPrecioDocena(minimo, precioDocena) === 'sin_ahorro') {
+    texto = `${nombre}: la docena (${formatearPesos(precioDocena)}) sale más que 12 unidades sueltas de ${formatearPesos(minimo)}, así que en esos gustos no hay ahorro.`;
+  }
+  if (!texto) return true;
   return confirmarAccion({
     titulo: 'Revisá el precio de la docena',
     aviso: texto,
@@ -487,26 +535,60 @@ async function confirmarPrecioDocena(nombre, precioUnidad, precioDocena) {
   });
 }
 
+// Guarda (o quita, si se deja vacío) el precio de la docena de un grupo en la lista elegida.
+async function guardarPrecioGrupo(boton) {
+  const idLista = Number(document.getElementById('select-lista-activa').value);
+  const idGrupo = Number(boton.dataset.grupo);
+  const fila = boton.closest('tr');
+  const nombre = fila.querySelector('td').firstChild.textContent.trim();
+  const texto = fila.querySelector('input').value.trim();
+  const precio = texto === '' ? null : Number(texto);
+
+  if (precio !== null && !(precio > 0)) {
+    mostrarNotificacion('El precio de la docena tiene que ser mayor que 0. Para quitarlo, dejalo vacío.', 'warning');
+    return;
+  }
+
+  boton.disabled = true;   // un doble toque no abre dos ventanas
+  try {
+    if (precio !== null && !(await confirmarPrecioDocena(nombre, Number(fila.dataset.min), Number(fila.dataset.max), precio))) return;
+    const tabla = supabaseAdmin.from('TB_DLISTA_PRECIOS_GRUPOS_DOCENA');
+    const { error } = precio === null
+      ? await tabla.delete().eq('id_lista_precio', idLista).eq('id_grupo_docena', idGrupo)
+      : await tabla.upsert({ id_lista_precio: idLista, id_grupo_docena: idGrupo, precio_docena: precio },
+                           { onConflict: 'id_lista_precio,id_grupo_docena' });   // crea o actualiza
+    if (error) {
+      mostrarNotificacion('Error al guardar el precio: ' + error.message, 'danger');
+      return;
+    }
+    mostrarNotificacion(precio === null
+      ? `Se quitó el precio de docena de ${nombre} en esta lista.`
+      : `Precio de docena de ${nombre} guardado.`);
+    fila.classList.remove('fila-modificada');
+    await cargarMatrizPrecios();
+  } finally {
+    boton.disabled = false;
+  }
+}
+
 // Guarda el precio cambiado en la fila de una excepción por producto (actualiza esa fila, no crea otra).
 async function guardarPrecioExcepcion(boton) {
   const id = boton.dataset.id;
   const fila = boton.closest('tr');
   const nombre = fila.querySelector('td').firstChild.textContent.trim();
-  const [inputUn, inputDoc] = fila.querySelectorAll('input[type="number"]');
+  const inputUn = fila.querySelector('input[type="number"]');
   const precio_unidad = inputUn.value.trim() === '' ? null : Number(inputUn.value);
-  const precio_docena = inputDoc.value.trim() === '' ? null : Number(inputDoc.value);
 
   // En una excepción la unidad es obligatoria: para quitarla está "Eliminar".
-  if (precio_unidad === null || !(precio_unidad >= 0) || (precio_docena !== null && !(precio_docena >= 0))) {
+  if (precio_unidad === null || !(precio_unidad >= 0)) {
     mostrarNotificacion('Cargá el precio de la unidad. Los precios tienen que ser números de 0 en adelante.', 'warning');
     return;
   }
 
   boton.disabled = true;   // antes de preguntar: un doble toque no abre dos ventanas
   try {
-    if (!(await confirmarPrecioDocena(nombre, precio_unidad, precio_docena))) return;
     const { data, error } = await supabaseAdmin.from('TB_DLISTA_PRECIOS')
-      .update({ precio_unidad, precio_docena }).eq('id', id).select('id');
+      .update({ precio_unidad }).eq('id', id).select('id');
     // Sin error pero sin filas: la excepción ya no existe (se borró desde otro equipo) o no hay permiso.
     if (error || !data?.length) {
       mostrarNotificacion(error ? 'Error al guardar el precio: ' + error.message
@@ -524,18 +606,15 @@ async function guardarPrecioExcepcion(boton) {
 export async function guardarPrecioCategoria(id_categoria, idDetalle) {
   const idLista = document.getElementById('select-lista-activa').value;
   const inputUn = document.getElementById(`cat-un-${id_categoria}`);
-  const inputDoc = document.getElementById(`cat-doc-${id_categoria}`);
   const fila = inputUn.closest('tr');
   const nombreCat = fila?.querySelector('td')?.textContent.trim() || 'la categoría';
   const boton = fila?.querySelector('[data-action="guardar-precio-cat"]');
 
   // Campo vacío = sin precio (null). Si hay algo escrito tiene que ser un número de 0 en adelante.
   const textoUn = inputUn.value.trim();
-  const textoDoc = inputDoc.value.trim();
   const precio_unidad = textoUn === '' ? null : Number(textoUn);
-  const precio_docena = textoDoc === '' ? null : Number(textoDoc);
   const invalido = (n) => n !== null && (!Number.isFinite(n) || n < 0);
-  if (invalido(precio_unidad) || invalido(precio_docena)) {
+  if (invalido(precio_unidad)) {
     mostrarNotificacion('Los precios tienen que ser números de 0 en adelante.', 'warning');
     return;
   }
@@ -544,14 +623,12 @@ export async function guardarPrecioCategoria(id_categoria, idDetalle) {
     id_lista_precio: idLista,
     id_categoria: id_categoria,
     id_producto: null,
-    precio_unidad,
-    precio_docena
+    precio_unidad
   };
 
   // El botón se bloquea mientras guarda: un doble toque no puede crear el precio dos veces.
   if (boton) boton.disabled = true;
   try {
-    if (!(await confirmarPrecioDocena(nombreCat, precio_unidad, precio_docena))) return;
     const res = idDetalle
       ? await supabaseAdmin.from('TB_DLISTA_PRECIOS').update(payload).eq('id', idDetalle)
       : await supabaseAdmin.from('TB_DLISTA_PRECIOS').insert([payload]);
@@ -562,7 +639,7 @@ export async function guardarPrecioCategoria(id_categoria, idDetalle) {
     }
 
     mostrarNotificacion(
-      precio_unidad === null && precio_docena === null
+      precio_unidad === null
         ? `Se quitó el precio de ${nombreCat} en esta lista.`
         : `Precio de ${nombreCat} guardado.`
     );
@@ -621,10 +698,8 @@ export async function guardarPrecioEspecial(e) {
   const select = document.getElementById('modal-especial-producto');
   const id_producto = select.value;
   const precio_unidad = parseFloat(document.getElementById('modal-especial-unidad').value);
-  const docVal = document.getElementById('modal-especial-docena').value;
-  const precio_docena = docVal ? parseFloat(docVal) : null;
 
-  if (!id_producto || !(precio_unidad >= 0) || (precio_docena !== null && !(precio_docena >= 0))) {
+  if (!id_producto || !(precio_unidad >= 0)) {
     mostrarNotificacion('Elegí el producto y cargá precios de 0 en adelante.', 'warning');
     return;
   }
@@ -642,10 +717,7 @@ export async function guardarPrecioEspecial(e) {
       return;
     }
 
-    const nombre = select.options[select.selectedIndex].textContent.trim();
-    if (!(await confirmarPrecioDocena(nombre, precio_unidad, precio_docena))) return;
-
-    const payload = { id_lista_precio: idLista, id_categoria: null, id_producto, precio_unidad, precio_docena };
+    const payload = { id_lista_precio: idLista, id_categoria: null, id_producto, precio_unidad };
     const { error } = await supabaseAdmin.from('TB_DLISTA_PRECIOS').insert([payload]);
     if (error) { mostrarNotificacion('Error: ' + error.message, 'danger'); return; }
 

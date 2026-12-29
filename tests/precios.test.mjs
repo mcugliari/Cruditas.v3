@@ -26,7 +26,8 @@ const resultados = casos.ejecutarTodo({
   formatearPesos: utils.formatearPesos,
   listaTienePrecios: precios.listaTienePrecios,
   unidadDeNegocio: precios.unidadDeNegocio,
-  avisoPrecioDocena: precios.avisoPrecioDocena
+  avisoPrecioDocena: precios.avisoPrecioDocena,
+  precioDocenaDeGrupo: precios.precioDocenaDeGrupo
 });
 
 for (const r of resultados) {

@@ -1236,10 +1236,24 @@
             <div class="card-body p-0">
               <table class="table table-hover mb-0">
                 <thead class="bg-light">
-                  <tr><th>Categoría</th><th class="text-right" style="width: 130px">Precio Un.</th><th class="text-right" style="width: 130px">Precio Doc.</th><th class="text-center" style="width: 150px">Acción</th></tr>
+                  <tr><th>Categoría</th><th class="text-right" style="width: 130px">Precio Un.</th><th class="text-center" style="width: 150px">Acción</th></tr>
                 </thead>
                 <tbody id="tabla-precios-categorias-body">
-                  <tr><td colspan="4" class="text-center py-3">Seleccioná una lista...</td></tr>
+                  <tr><td colspan="3" class="text-center py-3">Seleccioná una lista...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card card-warning card-outline">
+            <div class="card-header"><h3 class="card-title font-weight-bold"><i class="fas fa-layer-group mr-1"></i> Precios por grupo de docena</h3></div>
+            <div class="card-body p-0">
+              <table class="table table-hover mb-0">
+                <thead class="bg-light">
+                  <tr><th>Grupo de docena</th><th class="text-right" style="width: 150px">Precio docena</th><th class="text-center" style="width: 150px">Acción</th></tr>
+                </thead>
+                <tbody id="tabla-precios-grupos-body">
+                  <tr><td colspan="3" class="text-center py-3">Seleccioná una lista...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1255,10 +1269,10 @@
             <div class="card-body p-0">
               <table class="table table-hover mb-0">
                 <thead class="bg-light">
-                  <tr><th>Producto / Gusto</th><th class="text-right" style="width: 120px">Unidad</th><th class="text-right" style="width: 120px">Docena</th><th class="text-center" style="width: 290px"></th></tr>
+                  <tr><th>Producto / Gusto</th><th class="text-right" style="width: 120px">Unidad</th><th class="text-center" style="width: 290px"></th></tr>
                 </thead>
                 <tbody id="tabla-precios-productos-body">
-                  <tr><td colspan="4" class="text-center py-3">Sin excepciones para esta lista.</td></tr>
+                  <tr><td colspan="3" class="text-center py-3">Sin excepciones para esta lista.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -2525,41 +2539,47 @@
               <label class="font-weight-bold mb-1" for="catprod-nombre" id="catprod-label">Nueva categoría</label>
               <input type="text" class="form-control" id="catprod-nombre" maxlength="80" required>
             </div>
-            <div class="col-md-3 mb-2">
+            <div class="col-md-4 mb-2">
               <label class="font-weight-bold mb-1" for="catprod-seccion">Sección del menú</label>
               <select class="form-control" id="catprod-seccion" required></select>
             </div>
-            <div class="col-md-3 mb-2">
+            <div class="col-md-4 mb-2">
               <label class="font-weight-bold mb-1" for="catprod-unidad">Unidad de negocio</label>
               <select class="form-control" id="catprod-unidad" required></select>
             </div>
-            <div class="col-md-2 mb-2">
+            <div class="col-md-8 mb-2">
+              <label class="font-weight-bold mb-1" for="catprod-grupo">Grupo de docena (opcional)</label>
+              <select class="form-control" id="catprod-grupo"></select>
+            </div>
+            <div class="col-md-4 mb-2">
               <button type="submit" class="btn btn-warning btn-block font-weight-bold" id="btn-guardar-catprod">Agregar</button>
             </div>
+            <div class="col-12 d-none alert alert-warning font-weight-bold py-2 mb-2" id="catprod-aviso-grupo" role="status"></div>
             <div class="col-12 mb-2 d-none" id="catprod-cancelar-wrap">
               <button type="button" class="btn btn-link p-0" id="btn-cancelar-edicion-catprod">Cancelar edición</button>
             </div>
           </form>
           <p class="text-muted mb-3">
             La <strong>sección del menú</strong> es dónde aparece la categoría al tomar el pedido (en el POS y en el formulario web).
-            La <strong>unidad de negocio</strong> es cómo se suman sus ventas y dentro de qué se arman las docenas. Una categoría
-            con ventas no puede cambiar de unidad de negocio.
+            La <strong>unidad de negocio</strong> es cómo se suman sus ventas; una categoría con ventas no puede cambiarla.
+            El <strong>grupo de docena</strong> une las categorías que se combinan para armar una docena.
           </p>
           <div class="table-responsive">
             <table class="table table-sm table-hover mb-0">
               <thead class="bg-light">
-                <tr><th>Categoría</th><th>Sección del menú</th><th>Unidad de negocio</th><th class="text-center" style="width: 110px">Acciones</th></tr>
+                <tr><th>Categoría</th><th>Sección del menú</th><th>Unidad de negocio</th><th>Grupo de docena</th><th class="text-center" style="width: 110px">Acciones</th></tr>
               </thead>
               <tbody id="tabla-catprod-body">
-                <tr><td colspan="4" class="text-center py-3">Cargando...</td></tr>
+                <tr><td colspan="5" class="text-center py-3">Cargando...</td></tr>
               </tbody>
             </table>
           </div>
           <hr>
-          <!-- Alta y cambio de nombre de secciones y unidades: lo dibuja categoriasProductos.js -->
+          <!-- Alta y cambio de nombre de secciones, unidades y grupos de docena: lo dibuja categoriasProductos.js -->
           <div class="row">
             <div class="col-md-6" id="catprod-maestro-seccion"></div>
             <div class="col-md-6" id="catprod-maestro-unidad"></div>
+            <div class="col-12" id="catprod-maestro-grupo"></div>
           </div>
         </div>
         <div class="modal-footer">
@@ -2583,19 +2603,9 @@
               <label for="modal-especial-producto">Seleccionar Producto *</label>
               <select class="form-control" id="modal-especial-producto" required></select>
             </div>
-            <div class="row">
-              <div class="col-6">
-                <div class="form-group">
-                  <label for="modal-especial-unidad">Precio Unidad ($) *</label>
-                  <input type="number" step="0.01" class="form-control" id="modal-especial-unidad" required>
-                </div>
-              </div>
-              <div class="col-6">
-                <div class="form-group">
-                  <label for="modal-especial-docena">Precio Docena ($)</label>
-                  <input type="number" step="0.01" class="form-control" id="modal-especial-docena">
-                </div>
-              </div>
+            <div class="form-group mb-0">
+              <label for="modal-especial-unidad">Precio Unidad ($) *</label>
+              <input type="number" step="0.01" class="form-control" id="modal-especial-unidad" required>
             </div>
           </div>
           <div class="modal-footer">
