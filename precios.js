@@ -85,20 +85,20 @@ export function avisoPrecioDocena(precioUnidad, precioDocena) {
 
 // -----------------------------------------------------------------------------
 // buscarPrecio
-//   Devuelve { unidad, docena } de un producto para una lista de precios.
+//   Devuelve { unidad } : el precio unitario de un producto para una lista de precios.
+//   El precio de la DOCENA no sale de acá: es uno por grupo y lista (precioDocenaDeGrupo).
 //     listaPrecios -> filas de TB_DLISTA_PRECIOS (id_lista_precio, id_categoria, id_producto,
-//                     precio_unidad, precio_docena)
+//                     precio_unidad)
 //     idLista      -> lista a usar; vacío/0 = sin filtrar por lista
-//     opciones     -> { sinRespaldo }: con true, si la lista elegida NO tiene ninguna fila devuelve 0 y 0
+//     opciones     -> { sinRespaldo }: con true, si la lista elegida NO tiene ninguna fila devuelve 0
 //                     en lugar de usar los precios de otra lista. Lo usa el POS (F2): nunca debe mostrar ni
 //                     cobrar con los precios de una lista distinta a la elegida. Por defecto es false
 //                     (comportamiento de siempre, que usa cliente.js).
 //   Orden de búsqueda: primero el precio propio del producto, después el de su categoría.
-//   Sin precio de docena (0/null) la docena vale 12 unidades (o sea: sin ahorro).
-//   Sin ningún precio devuelve { unidad: 0, docena: 0 }.
+//   Sin ningún precio devuelve { unidad: 0 }.
 // -----------------------------------------------------------------------------
 export function buscarPrecio(listaPrecios, idProducto, idCategoria, idLista = null, { sinRespaldo = false } = {}) {
-  if (!listaPrecios || listaPrecios.length === 0) return { unidad: 0, docena: 0 };
+  if (!listaPrecios || listaPrecios.length === 0) return { unidad: 0 };
 
   const idP = Number(idProducto);
   const idC = Number(idCategoria);
@@ -106,24 +106,20 @@ export function buscarPrecio(listaPrecios, idProducto, idCategoria, idLista = nu
 
   const preciosFiltrados = listaPrecios.filter(p => !idL || Number(p.id_lista_precio || p.id_lista) === idL);
   // Lista elegida sin ninguna fila: en modo estricto no se "presta" el precio de otra lista.
-  if (sinRespaldo && idL && preciosFiltrados.length === 0) return { unidad: 0, docena: 0 };
+  if (sinRespaldo && idL && preciosFiltrados.length === 0) return { unidad: 0 };
   const listaABuscar = preciosFiltrados.length > 0 ? preciosFiltrados : listaPrecios;
 
   const pProd = listaABuscar.find(p => p.id_producto !== null && Number(p.id_producto) === idP);
   if (pProd) {
-    const un = Number(pProd.precio_unidad ?? pProd.precio ?? 0);
-    const doc = pProd.precio_docena ? Number(pProd.precio_docena) : (un * 12);
-    return { unidad: un, docena: doc };
+    return { unidad: Number(pProd.precio_unidad ?? pProd.precio ?? 0) };
   }
 
   const pCat = listaABuscar.find(p => Number(p.id_categoria) === idC && (p.id_producto === null || p.id_producto === undefined));
   if (pCat) {
-    const un = Number(pCat.precio_unidad ?? pCat.precio ?? 0);
-    const doc = pCat.precio_docena ? Number(pCat.precio_docena) : (un * 12);
-    return { unidad: un, docena: doc };
+    return { unidad: Number(pCat.precio_unidad ?? pCat.precio ?? 0) };
   }
 
-  return { unidad: 0, docena: 0 };
+  return { unidad: 0 };
 }
 
 

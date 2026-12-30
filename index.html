@@ -201,6 +201,18 @@
             </a>
           </li>
           <li class="nav-item">
+            <a href="#" class="nav-link" data-section="categorias-productos" data-rol-min="DUENO">
+              <i class="nav-icon fas fa-layer-group"></i>
+              <p>Categorías</p>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#" class="nav-link" data-section="promociones" data-rol-min="DUENO">
+              <i class="nav-icon fas fa-gift"></i>
+              <p>Promociones y combos</p>
+            </a>
+          </li>
+          <li class="nav-item">
             <a href="#" class="nav-link" data-section="listas" data-rol-min="DUENO">
               <i class="nav-icon fas fa-tags"></i>
               <p>Listas de Precios</p>
@@ -1209,6 +1221,116 @@
     </section>
 
     <!-- SECCIÓN 5: LISTAS DE PRECIOS -->
+    <!-- SECCIÓN: PROMOCIONES Y COMBOS (lo maneja promociones.js · solo Dueño) -->
+    <section id="sec-promociones" class="modulo-app d-none">
+      <div class="content-header"><div class="container-fluid"><div class="row mb-2 align-items-center">
+        <div class="col-sm-6"><h1 class="m-0 font-weight-bold text-dark"><i class="fas fa-gift mr-2 text-warning"></i>Promociones y combos</h1></div>
+        <div class="col-sm-6 acciones-encabezado">
+          <button type="button" class="btn btn-warning" data-promo="nuevo"><i class="fas fa-plus mr-1"></i>Nuevo combo</button>
+        </div>
+      </div></div></div>
+      <div class="card card-outline card-warning mt-2"><div class="card-body p-0"><div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="bg-light"><tr><th>Combo</th><th>Lista</th><th>Vigencia</th><th>Estado</th><th class="text-right">Acciones</th></tr></thead>
+          <tbody id="tabla-promos-body"></tbody>
+        </table>
+      </div></div></div>
+    </section>
+
+    <!-- SECCIÓN: CATEGORÍAS (lo maneja categoriasProductos.js · solo Dueño) -->
+    <section id="sec-categorias-productos" class="modulo-app d-none">
+      <div class="content-header">
+        <div class="container-fluid">
+          <div class="row mb-2 align-items-center">
+            <div class="col-sm-6"><h1 class="m-0 font-weight-bold text-dark"><i class="fas fa-layer-group mr-2 text-warning"></i>Categorías</h1></div>
+            <div class="col-sm-6 acciones-encabezado">
+              <button type="button" class="btn btn-outline-dark font-weight-bold" id="btn-volver-productos"><i class="fas fa-arrow-left mr-1"></i> Volver a Productos</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-outline card-warning mt-2">
+        <div class="card-header pb-0">
+          <ul class="nav nav-tabs card-header-tabs m-0" role="tablist">
+            <li class="nav-item"><a href="#" class="nav-link active" role="tab" aria-selected="true" data-catprod-solapa="categorias"><i class="fas fa-th-large mr-1"></i> Categorías</a></li>
+            <li class="nav-item"><a href="#" class="nav-link" role="tab" aria-selected="false" data-catprod-solapa="seccion"><i class="fas fa-utensils mr-1"></i> Secciones del menú</a></li>
+            <li class="nav-item"><a href="#" class="nav-link" role="tab" aria-selected="false" data-catprod-solapa="unidad"><i class="fas fa-store mr-1"></i> Unidades de negocio</a></li>
+            <li class="nav-item"><a href="#" class="nav-link" role="tab" aria-selected="false" data-catprod-solapa="grupo"><i class="fas fa-link mr-1"></i> Grupos de docena</a></li>
+          </ul>
+        </div>
+        <div class="card-body p-0">
+          <div data-catprod-panel="categorias">
+            <div class="d-flex flex-wrap align-items-center justify-content-between p-3">
+              <input type="search" class="form-control mb-2 mr-3" id="catprod-buscar" placeholder="Buscar categoría..." aria-label="Buscar categoría" style="max-width: 360px">
+              <button type="button" class="btn btn-warning font-weight-bold mb-2" id="btn-nueva-catprod"><i class="fas fa-plus mr-1"></i>Nueva categoría</button>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-hover mb-0">
+                <thead class="bg-light">
+                  <tr><th>Categoría</th><th>Sección del menú</th><th>Unidad de negocio</th><th>Grupo de docena</th><th class="text-center" style="width: 160px">Acciones</th></tr>
+                </thead>
+                <tbody id="tabla-catprod-body">
+                  <tr><td colspan="5" class="text-center py-3">Cargando...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="d-none" data-catprod-panel="seccion">
+            <div class="d-flex flex-wrap align-items-center justify-content-between p-3">
+              <p class="text-muted mb-2 mr-3">Dónde aparece cada categoría al tomar el pedido, en el POS y en el formulario web.</p>
+              <button type="button" class="btn btn-warning font-weight-bold mb-2" data-maestro="agregar" data-tipo="seccion"><i class="fas fa-plus mr-1"></i>Nueva sección</button>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-hover mb-0">
+                <thead class="bg-light">
+                  <tr><th>Sección del menú</th><th>Categorías que la usan</th><th class="text-center" style="width: 160px">Acciones</th></tr>
+                </thead>
+                <tbody id="tabla-catprod-seccion-body">
+                  <tr><td colspan="3" class="text-center py-3">Cargando...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="d-none" data-catprod-panel="unidad">
+            <div class="d-flex flex-wrap align-items-center justify-content-between p-3">
+              <p class="text-muted mb-2 mr-3">Cómo se suman las ventas en los reportes y en el cierre de caja.</p>
+              <button type="button" class="btn btn-warning font-weight-bold mb-2" data-maestro="agregar" data-tipo="unidad"><i class="fas fa-plus mr-1"></i>Nueva unidad</button>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-hover mb-0">
+                <thead class="bg-light">
+                  <tr><th>Unidad de negocio</th><th>Categorías que la usan</th><th class="text-center" style="width: 160px">Acciones</th></tr>
+                </thead>
+                <tbody id="tabla-catprod-unidad-body">
+                  <tr><td colspan="3" class="text-center py-3">Cargando...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="d-none" data-catprod-panel="grupo">
+            <div class="d-flex flex-wrap align-items-center justify-content-between p-3">
+              <p class="text-muted mb-2 mr-3">Qué categorías se combinan entre sí para armar una docena.</p>
+              <button type="button" class="btn btn-warning font-weight-bold mb-2" data-maestro="agregar" data-tipo="grupo"><i class="fas fa-plus mr-1"></i>Nuevo grupo</button>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-hover mb-0">
+                <thead class="bg-light">
+                  <tr><th>Grupo de docena</th><th>Unidad de negocio</th><th>Categorías que lo usan</th><th class="text-center" style="width: 160px">Acciones</th></tr>
+                </thead>
+                <tbody id="tabla-catprod-grupo-body">
+                  <tr><td colspan="4" class="text-center py-3">Cargando...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="sec-listas" class="modulo-app d-none">
       <div class="content-header">
         <div class="container-fluid">
@@ -2524,66 +2646,104 @@
     </div>
   </div>
 
-  <!-- Modal Categorías de PRODUCTOS (TB_BCATEGORIAS) · lo maneja categoriasProductos.js · solo Dueño (pantalla Productos) -->
-  <div class="modal fade" id="modal-categorias-producto" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog modal-lg" role="document">
+  <!-- Modales de la pantalla Categorías · los maneja categoriasProductos.js -->
+  <div class="modal fade" id="modal-categorias-producto" tabindex="-1" role="dialog" aria-hidden="true" aria-labelledby="catprod-titulo">
+    <div class="modal-dialog" role="document">
       <div class="modal-content">
         <div class="modal-header bg-warning">
-          <h5 class="modal-title font-weight-bold">Categorías de productos</h5>
+          <h5 class="modal-title font-weight-bold" id="catprod-titulo">Nueva categoría</h5>
           <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
         </div>
-        <div class="modal-body">
-          <form id="form-categoria-producto" class="form-row align-items-end mb-1">
+        <form id="form-categoria-producto">
+          <div class="modal-body">
             <input type="hidden" id="catprod-id">
-            <div class="col-md-4 mb-2">
-              <label class="font-weight-bold mb-1" for="catprod-nombre" id="catprod-label">Nueva categoría</label>
+            <div class="form-group">
+              <label class="font-weight-bold mb-1" for="catprod-nombre">Nombre de la categoría</label>
               <input type="text" class="form-control" id="catprod-nombre" maxlength="80" required>
             </div>
-            <div class="col-md-4 mb-2">
+            <div class="form-group">
               <label class="font-weight-bold mb-1" for="catprod-seccion">Sección del menú</label>
               <select class="form-control" id="catprod-seccion" required></select>
             </div>
-            <div class="col-md-4 mb-2">
+            <div class="form-group">
               <label class="font-weight-bold mb-1" for="catprod-unidad">Unidad de negocio</label>
               <select class="form-control" id="catprod-unidad" required></select>
+              <small class="form-text text-muted">Una categoría con ventas no puede cambiar de unidad.</small>
             </div>
-            <div class="col-md-8 mb-2">
+            <div class="form-group">
               <label class="font-weight-bold mb-1" for="catprod-grupo">Grupo de docena (opcional)</label>
               <select class="form-control" id="catprod-grupo"></select>
+              <small class="form-text text-muted">Las categorías del mismo grupo se combinan para armar docenas.</small>
             </div>
-            <div class="col-md-4 mb-2">
-              <button type="submit" class="btn btn-warning btn-block font-weight-bold" id="btn-guardar-catprod">Agregar</button>
+            <div class="d-none alert alert-warning font-weight-bold py-2 mb-0" id="catprod-aviso-grupo" role="status"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-1"></i>Cancelar</button>
+            <button type="submit" class="btn btn-warning" id="btn-guardar-catprod"><i class="fas fa-check mr-1"></i>Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="modal-catprod-maestro" tabindex="-1" role="dialog" aria-hidden="true" aria-labelledby="maestro-titulo">
+    <div class="modal-dialog" role="document">
+      <div class="modal-content">
+        <div class="modal-header bg-warning">
+          <h5 class="modal-title font-weight-bold" id="maestro-titulo">Nuevo</h5>
+          <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+        </div>
+        <form id="form-catprod-maestro">
+          <div class="modal-body">
+            <input type="hidden" id="maestro-tipo">
+            <input type="hidden" id="maestro-id">
+            <div class="form-group">
+              <label class="font-weight-bold mb-1" for="maestro-nombre">Nombre</label>
+              <input type="text" class="form-control" id="maestro-nombre" required>
             </div>
-            <div class="col-12 d-none alert alert-warning font-weight-bold py-2 mb-2" id="catprod-aviso-grupo" role="status"></div>
-            <div class="col-12 mb-2 d-none" id="catprod-cancelar-wrap">
-              <button type="button" class="btn btn-link p-0" id="btn-cancelar-edicion-catprod">Cancelar edición</button>
+            <div class="form-group mb-0 d-none" id="maestro-unidad-wrap">
+              <label class="font-weight-bold mb-1" for="maestro-unidad">Unidad de negocio del grupo</label>
+              <select class="form-control" id="maestro-unidad"></select>
             </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-1"></i>Cancelar</button>
+            <button type="submit" class="btn btn-warning" id="btn-guardar-maestro"><i class="fas fa-check mr-1"></i>Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Combo (promociones.js) -->
+  <div class="modal fade" id="modal-promo" tabindex="-1" role="dialog" aria-hidden="true" aria-labelledby="promo-titulo">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+      <div class="modal-content">
+        <div class="modal-header bg-warning">
+          <h5 class="modal-title font-weight-bold" id="promo-titulo">Nuevo combo</h5>
+          <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+        </div>
+        <div class="modal-body">
+          <form id="form-promo" novalidate>
+            <div class="form-row">
+              <div class="form-group col-md-7"><label for="promo-nombre">Nombre</label><input type="text" class="form-control" id="promo-nombre" maxlength="60"></div>
+              <div class="form-group col-md-5"><label for="promo-lista">Lista de precios</label><select class="form-control" id="promo-lista"></select></div>
+              <div class="form-group col-6"><label for="promo-desde">Desde (opcional)</label><input type="date" class="form-control" id="promo-desde"></div>
+              <div class="form-group col-6"><label for="promo-hasta">Hasta (opcional)</label><input type="date" class="form-control" id="promo-hasta"></div>
+            </div>
+            <h6 class="font-weight-bold">Componentes</h6>
+            <div id="promo-componentes"></div>
+            <button type="button" class="btn btn-outline-dark mb-3" data-promo="agregar"><i class="fas fa-plus mr-1"></i>Agregar componente</button>
+            <h6 class="font-weight-bold">Descuento por unidad de negocio ($)</h6>
+            <div id="promo-descuentos"></div>
+            <p class="font-weight-bold" id="promo-total"></p>
+            <h6 class="font-weight-bold">Medios de pago (ninguno marcado = cualquiera)</h6>
+            <div id="promo-medios"></div>
           </form>
-          <p class="text-muted mb-3">
-            La <strong>sección del menú</strong> es dónde aparece la categoría al tomar el pedido (en el POS y en el formulario web).
-            La <strong>unidad de negocio</strong> es cómo se suman sus ventas; una categoría con ventas no puede cambiarla.
-            El <strong>grupo de docena</strong> une las categorías que se combinan para armar una docena.
-          </p>
-          <div class="table-responsive">
-            <table class="table table-sm table-hover mb-0">
-              <thead class="bg-light">
-                <tr><th>Categoría</th><th>Sección del menú</th><th>Unidad de negocio</th><th>Grupo de docena</th><th class="text-center" style="width: 110px">Acciones</th></tr>
-              </thead>
-              <tbody id="tabla-catprod-body">
-                <tr><td colspan="5" class="text-center py-3">Cargando...</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <hr>
-          <!-- Alta y cambio de nombre de secciones, unidades y grupos de docena: lo dibuja categoriasProductos.js -->
-          <div class="row">
-            <div class="col-md-6" id="catprod-maestro-seccion"></div>
-            <div class="col-md-6" id="catprod-maestro-unidad"></div>
-            <div class="col-12" id="catprod-maestro-grupo"></div>
-          </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-dismiss="modal">Cerrar</button>
+          <button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-1"></i>Cancelar</button>
+          <button type="submit" class="btn btn-warning" form="form-promo" id="btn-guardar-promo"><i class="fas fa-check mr-1"></i>Guardar</button>
         </div>
       </div>
     </div>

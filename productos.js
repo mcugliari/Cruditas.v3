@@ -327,7 +327,10 @@ export async function eliminarProducto(id, nombre) {
   if (ok) {
     const fotoDelProducto = productosPorId.get(Number(id))?.imagen_url || null;
     const { error } = await supabaseAdmin.from('TB_BPRODUCTOS').delete().eq('id', id);
-    if (error) mostrarNotificacion('Error al eliminar: ' + error.message, 'danger');
+    // La base no deja borrar un producto que forma parte de un combo (aunque esté desactivado).
+    if (error?.message?.includes('TB_DPROMOCIONES')) {
+      mostrarNotificacion('No se puede eliminar: el producto está en un combo. Sacalo primero del combo.', 'warning');
+    } else if (error) mostrarNotificacion('Error al eliminar: ' + error.message, 'danger');
     else {
       mostrarNotificacion('Producto eliminado.');
       if (fotoDelProducto) borrarFotoVieja(fotoDelProducto);

@@ -201,6 +201,16 @@ export function sumarDiasISO(fechaISO, dias) {
 // Si el error no es de esta lista, se usa mensajeErrorBD (errores generales).
 // -----------------------------------------------------------------------------
 const MENSAJES_FUNCIONES = {
+  // Promociones y combos (script 89)
+  promo_nombre_invalido: 'El nombre del combo tiene que tener entre 1 y 60 caracteres.',
+  promo_nombre_repetido: 'Ya existe un combo con ese nombre. Elegí otro.',
+  promo_inexistente: 'Ese combo ya no existe. Actualizá la pantalla.',
+  promo_vigencia_invalida: 'La fecha «hasta» no puede ser anterior a «desde».',
+  promo_componentes_invalidos: 'Revisá los componentes: cada uno necesita qué incluye y de 1 a 1000 unidades.',
+  promo_descuento_invalido: 'Cargá al menos un descuento mayor que cero, solo en unidades de negocio que estén en el combo.',
+  promo_descuento_excede: 'El descuento de una unidad de negocio supera lo que valen sus productos en el combo.',
+  promo_sin_precio: 'Algún componente no tiene productos con precio en la lista elegida.',
+  promo_medio_invalido: 'Algún medio de pago ya no existe. Actualizá la pantalla.',
   // Secciones y unidades de negocio (script 81)
   categoria_con_ventas: 'Esta categoría ya tiene ventas: no se puede cambiar su unidad de negocio. La sección sí se puede cambiar.',
   producto_con_ventas:  'Este producto ya tiene ventas: no se puede pasar a una categoría de otra unidad de negocio.',

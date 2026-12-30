@@ -2,6 +2,8 @@ import { asegurarSesion } from './auth.js';
 import { iniciarRoles, puedeVerSeccion } from './roles.js';
 import { cargarClientes, guardarCliente, abrirModalEditar, guardarEdicionCliente, eliminarCliente, inicializarCrudClienteLista, guardarAsociacionClienteLista, editarAsociacion, eliminarAsociacion } from './clientes.js';
 import { cargarProductos, abrirModalNuevoProducto, abrirModalEditarProducto, guardarProducto, eliminarProducto } from './productos.js';
+import { abrirCategoriasProducto } from './categoriasProductos.js';   // pantalla Categorías (solo Dueño)
+import { abrirPromociones } from './promociones.js';   // Configuración > Promociones y combos (script 89)
 import { inicializarModuloListas, cargarMatrizPrecios, guardarPrecioCategoria, abrirModalPrecioEspecial, guardarPrecioEspecial, eliminarPrecioEspecial, permitirSalirDeListas } from './listas.js';
 import { inicializarPOS, cargarPOS, alCambiarCliente, alterarCantidad, vaciarCarrito, guardarPedido, setFiltroBusquedaPOS, setCategoriaActivaPOS, eliminarItemCarrito, iniciarCobroPOS, cancelarEdicionPOS } from './pos.js';
 import { cargarTablaPedidos, cambiarEstadoPedido, cobrarPedido, devolverPedido, traspasarPago, cargarPedidoConPago, editarPedido, verDetallePedido, abrirListadoPedidos, cambiarModoPedidos, marcarPedidoVisto, marcarTodosLosPedidosVistos } from './pedidos.js';
@@ -75,6 +77,10 @@ export async function navegarA(seccionId, elementoMenu) {
     inicializarCrudClienteLista();
   } else if (seccionId === 'productos') {
     cargarProductos();
+  } else if (seccionId === 'categorias-productos') {
+    abrirCategoriasProducto();
+  } else if (seccionId === 'promociones') {
+    abrirPromociones();
   } else if (seccionId === 'listas') {
     inicializarModuloListas();
   } else if (seccionId === 'pedidos') {
@@ -299,6 +305,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // 6. Event Listeners Productos
+  // El botón "Categorías" de Productos y el ítem del menú abren la MISMA pantalla, con ese ítem marcado.
+  const irASeccion = (seccion) => navegarA(seccion, document.querySelector(`#menu-navegacion .nav-link[data-section="${seccion}"]`));
+  document.getElementById('btn-categorias-productos')?.addEventListener('click', () => irASeccion('categorias-productos'));
+  document.getElementById('btn-volver-productos')?.addEventListener('click', () => irASeccion('productos'));
   document.getElementById('btn-nuevo-producto')?.addEventListener('click', abrirModalNuevoProducto);
   document.getElementById('form-producto')?.addEventListener('submit', guardarProducto);
 
