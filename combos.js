@@ -181,6 +181,28 @@ const mediosDePromo = (promo) => (promo?.TB_APROMOCIONES_MEDIOS_PAGO || []).map(
 const mediosDeEntrada = (c) => c.idCombo ? c.medios : mediosDePromo(promoDe(c.idPromo));
 const nombresMedios = (ids) => medios.filter(m => ids.includes(Number(m.id))).map(m => m.nombre).join(' o ');
 
+// ---------------------------------------------------------------- cobro con un medio que el combo no acepta
+export function combosQueRechazan(idMedio) {
+  return carritoCombos.filter(c => { const m = mediosDeEntrada(c); return m.length && !m.includes(Number(idMedio)); })
+    .map(c => ({ uid: c.uid, nombre: c.nombre }));
+}
+
+// Total del pedido si esos combos se desarman (vista previa con los precios de hoy).
+export function totalSinCombos(uids) {
+  const fuera = carritoCombos.filter(c => uids.includes(c.uid));
+  const sueltas = fuera.flatMap(c => (c.idCombo ? c.lineas.map(l => ({ id_producto: l.idProducto, cantidad: l.cantidad })) : c.items))
+    .map(i => lineaCalculo(i.id_producto, i.cantidad));
+  const quedan = carritoCombos.filter(c => !uids.includes(c.uid)).map(calcular).reduce((n, e) => n + e.total, 0);
+  return Math.round((resumirPedido([...ctx.lineasSueltas(), ...sueltas]).total + quedan) * 100) / 100;
+}
+
+// «Quitar promo»: los productos quedan sueltos en el pedido.
+export function quitarCombos(uids) {
+  const fuera = carritoCombos.filter(c => uids.includes(c.uid));
+  setCarritoCombos(carritoCombos.filter(c => !uids.includes(c.uid)));
+  fuera.forEach(aSueltos);
+}
+
 // ---------------------------------------------------------------- solapa y armado
 export function hayArmado() { return Boolean(armado); }
 export function cerrarArmado() { armado = null; }

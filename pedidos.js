@@ -897,7 +897,7 @@ export async function cobrarPedido(idPedido, entregar = false) {
   // Traemos el pedido con sus renglones (para contar las unidades) y su saldo.
   const { data: pedido, error } = await supabaseAdmin
     .from('TB_TPEDIDOS')
-    .select('id, estado, importe_total, nombre_referencia, TB_BCLIENTES(nombre), TB_DPEDIDOS(id_producto, cantidad)')
+    .select('id, estado, importe_total, nombre_referencia, TB_BCLIENTES(nombre), TB_DPEDIDOS(id_producto, cantidad), TB_DPEDIDOS_COMBOS(nombre, medios)')
     .eq('id', idPedido)
     .single();
 
@@ -931,7 +931,50 @@ export async function cobrarPedido(idPedido, entregar = false) {
   // se manda la MISMA clave y la base no cobra dos veces. Se renueva cuando la base responde (bien o con un error).
   let claveCobro = null;
 
+  // Combos que limitan el medio de pago: con uno que no aceptan, la ventana ofrece quitar la promo (script 91).
+  const combosConLimite = (pedido.TB_DPEDIDOS_COMBOS || []).filter(c => (c.medios || []).length);
+  let sinPromoPendiente = null;   // intento sin respuesta por corte de conexión: { total, clave }
+  const promo = combosConLimite.length ? {
+    rechazan: (idMedio) => combosConLimite.filter(c => !c.medios.map(Number).includes(Number(idMedio))),
+    hayPagos: s.pagado > 0,
+    calcular: async (idMedio) => {
+      if (sinPromoPendiente) return sinPromoPendiente.total;
+      const { data, error: errorPrevia } = await supabaseAdmin.rpc('previsualizar_sin_promo', { p_id_pedido: Number(pedido.id), p_id_medio: idMedio });
+      if (errorPrevia) { mostrarNotificacion(mensajeErrorFuncion(errorPrevia, 'pedido'), 'danger'); return null; }
+      return Number(data.total);
+    },
+    cobrar: async (idMedio, idCuenta, _entregar, monto, total) => {
+      const parcial = Math.round(monto * 100) < Math.round(total * 100);
+      if (entregar && parcial && !(await confirmarEntregaConSaldo(redondear(total - monto)))) return false;
+      if (!sinPromoPendiente) sinPromoPendiente = { total, clave: nuevaClaveOperacion() };
+      let data = null;
+      let errorCobro = null;
+      try {
+        ({ data, error: errorCobro } = await supabaseAdmin.rpc('cobrar_sin_promo', {
+          p_clave: sinPromoPendiente.clave, p_id_pedido: Number(pedido.id), p_id_medio: idMedio, p_id_cuenta: idCuenta,
+          p_monto: parcial ? monto : null, p_entregar: entregar, p_total_visto: total
+        }));
+      } catch (fallo) {
+        errorCobro = fallo;
+      }
+      if (errorCobro) {
+        if (esErrorDeConexion(errorCobro)) {
+          mostrarNotificacion(`No se pudo confirmar el cobro del pedido #${pedido.id} (falló la conexión). Volvé a tocar «Confirmar cobro»: no se cobra dos veces.`, 'danger');
+          return false;
+        }
+        sinPromoPendiente = null;
+        mostrarNotificacion(mensajeErrorFuncion(errorCobro, 'pedido'), 'danger');
+        return false;
+      }
+      sinPromoPendiente = null;
+      mostrarNotificacion(`Se quitó la promo y se cobraron ${pesos(data.cobrado)}.`);
+      cargarTablaPedidos();
+      return true;
+    }
+  } : null;
+
   await abrirModalCobro({
+    promo,
     titulo: entregar ? 'Cobrar y Entregar' : (pedido.estado === 'ENTREGADO' ? 'Registrar cobro' : 'Cobrar pedido'),
     subtitulo: `Pedido #${pedido.id} · ${cliente}`,
     etiquetaTotal: s.pagado > 0 ? 'Saldo a cobrar' : 'Total a cobrar',

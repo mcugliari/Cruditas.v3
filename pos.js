@@ -14,7 +14,7 @@ import {
 import {
   SECCION_COMBOS, combosHabilitados, cargarCombos, conectarCombos, renderCombos, hayArmado, cerrarArmado, resumenCombos,
   htmlCarritoCombos, unidadesEnCombos, payloadCombos, errorEnCombos, fotoCombos, disolverPorCambioDeLista,
-  combosParaBorrador, restaurarCombos
+  combosParaBorrador, restaurarCombos, combosQueRechazan, totalSinCombos, quitarCombos
 } from './combos.js';
 
 import { mostrarNotificacion, formatearFechaAR, obtenerFechaActualISO, mensajeErrorFuncion, esc, confirmarAccion, confirmarEntregaConSaldo, formatearPesos, esErrorDeConexion, nuevaClaveOperacion, hayConexion, MENSAJE_SIN_CONEXION } from './utils.js';
@@ -1773,6 +1773,77 @@ async function cobrarPedidoSinCambios(entregar, cobro) {
 }
 
 // -----------------------------------------------------------------------------
+// promoDelCobroPOS  (interna)
+//   Qué hace la ventana de cobro cuando el medio elegido no sirve para un combo (ver cobro.js).
+//     - Pedido guardado y sin cambios: lo resuelve la base (cobrar_sin_promo): un Listo sigue Listo.
+//     - Pedido nuevo o con cambios: el combo se desarma en pantalla y se guarda y cobra como siempre (alConfirmar).
+// -----------------------------------------------------------------------------
+function promoDelCobroPOS(alConfirmar) {
+  let pendiente = null;   // intento sin respuesta por corte de conexión: { idPedido, total, clave }
+  const sinCambios = (entregar) => Boolean(pedidoEditandoId) && pedidoEditandoOriginal !== null
+    && fotoPedidoEnPantalla() === pedidoEditandoOriginal && (!entregar || pedidoEditandoEstado === 'LISTO');
+
+  return {
+    rechazan: combosQueRechazan,
+    hayPagos: false,   // un pedido con pagos no se puede abrir para editar
+    calcular: async (idMedio, entregar) => {
+      if (!sinCambios(entregar)) return totalSinCombos(combosQueRechazan(idMedio).map(c => c.uid));
+      if (pendiente) return pendiente.total;
+      const { data, error } = await supabaseAdmin.rpc('previsualizar_sin_promo', { p_id_pedido: Number(pedidoEditandoId), p_id_medio: idMedio });
+      if (error) { mostrarNotificacion(mensajeErrorFuncion(error, 'pedido'), 'danger'); return null; }
+      return Number(data.total);
+    },
+    cobrar: async (idMedio, idCuenta, entregar, monto, total) => {
+      if (!sinCambios(entregar)) {
+        const antes = { carrito: { ...carrito }, combos: [...carritoCombos] };
+        quitarCombos(combosQueRechazan(idMedio).map(c => c.uid));
+        renderizarGrillaPOS();
+        actualizarResumenCarrito();
+        const guardado = await alConfirmar(idMedio, idCuenta, entregar, monto);
+        // Si la base rechazó, el combo vuelve. Si se cortó la conexión (queda la clave) no se toca: el reintento tiene que ser igual.
+        if (!guardado && !claveOperacion) {
+          setCarrito(antes.carrito);
+          setCarritoCombos(antes.combos);
+          renderizarGrillaPOS();
+          actualizarResumenCarrito();
+        }
+        return guardado;
+      }
+
+      const idPedido = Number(pedidoEditandoId);
+      const parcial = Math.round(monto * 100) < Math.round(total * 100);
+      if (parcial && entregar && !(await confirmarEntregaConSaldo((Math.round(total * 100) - Math.round(monto * 100)) / 100))) return false;
+      if (!pendiente) pendiente = { idPedido, total, clave: nuevaClaveOperacion() };
+      let data = null;
+      let error = null;
+      try {
+        ({ data, error } = await supabaseAdmin.rpc('cobrar_sin_promo', {
+          p_clave: pendiente.clave, p_id_pedido: idPedido, p_id_medio: idMedio, p_id_cuenta: idCuenta,
+          p_monto: parcial ? monto : null, p_entregar: entregar, p_total_visto: total
+        }));
+      } catch (fallo) {
+        error = fallo;
+      }
+      if (error) {
+        if (esErrorDeConexion(error)) {
+          mostrarNotificacion(`No se pudo confirmar el cobro del pedido #${idPedido} (falló la conexión). Volvé a tocar «Confirmar cobro»: no se cobra dos veces.`, 'danger');
+          return false;
+        }
+        pendiente = null;
+        mostrarNotificacion('Error al registrar el cobro: ' + mensajeErrorFuncion(error, 'pedido'), 'danger');
+        return false;
+      }
+      pendiente = null;
+      mostrarNotificacion(`Se quitó la promo y se cobraron ${formatearPesos(data.cobrado)} en el pedido #${idPedido}.`, Number(data.saldo) > 0 ? 'warning' : 'success');
+      setPedidoEditandoId(null);
+      resetearPedido();
+      programarImpresion(idPedido, entregar ? 'ENTREGADO' : 'MANTENER', true, true, false);
+      return true;
+    }
+  };
+}
+
+// -----------------------------------------------------------------------------
 // avisarTraspaso  (interna)
 //   Opción B: avisa cuánto se traspasó del pedido anulado (origen) al pedido recién guardado. El traspaso lo hizo
 //   guardar_pedido (script 55) y devuelve el resultado en data.traspaso; esta función no llama a la base.
@@ -1853,7 +1924,7 @@ export async function iniciarCobroPOS() {
   const sinNombre = () => document.getElementById('select-cliente-pedido')?.value === '1'
     && (document.getElementById('input-ref-cliente')?.value || '').trim() === '';
 
-  await abrirModalCobro({
+  const opciones = {
     titulo: 'Cobrar',
     subtitulo: pedidoEditandoId
       ? `Pedido #${pedidoEditandoId}: completá los datos de pago.`
@@ -1888,7 +1959,9 @@ export async function iniciarCobroPOS() {
       // carrito sigue lleno.
       return !hayPedido();
     }
-  });
+  };
+  if (carritoCombos.length) opciones.promo = promoDelCobroPOS(opciones.alConfirmar);
+  await abrirModalCobro(opciones);
 }
 
 export function eliminarItemCarrito(idProducto) {

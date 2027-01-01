@@ -22,7 +22,7 @@
 
 import { supabaseAdmin } from './config.js';
 import {
-  mostrarNotificacion, esc, mensajeErrorBD, formatearPesos,
+  mostrarNotificacion, esc, mensajeErrorBD, formatearPesos, confirmarAccion,
   obtenerFechaActualISO, hayConexion, MENSAJE_SIN_CONEXION
 } from './utils.js';
 
@@ -95,6 +95,11 @@ export async function cajaDeHoyCerrada() {
 //     permiteMontoParcial -> true = muestra "Monto a cobrar ahora" (arranca en el total y se puede bajar: seña o pago
 //                            en dos veces). El listado de pedidos lo usa. Sin esto se cobra siempre el total.
 //     ayudaParcial -> texto extra que se muestra cuando el monto es menor al total (opcional)
+//     promo       -> solo si el pedido tiene combos que limitan el medio de pago:
+//                      { rechazan(idMedio) -> [{ nombre }] combos que NO lo aceptan,
+//                        hayPagos,
+//                        calcular(idMedio, entregar) -> async total sin esos combos (null = no se pudo),
+//                        cobrar(idMedio, idCuenta, entregar, monto, total) -> async true | false }
 //     alConfirmar -> async (idMedio, idCuenta, entregar, monto) => true | false
 //                    (entregar solo cambia con permiteAnticipado; monto es lo que se cobra ahora: el total, salvo cobro parcial)
 // -----------------------------------------------------------------------------
@@ -277,9 +282,55 @@ function seleccionarMedio(idMedio) {
   document.getElementById('cobro-grupo-cuenta').classList.toggle('d-none', esEfectivo);
   if (!esEfectivo) dibujarCuentasCobro();
 
+  avisarPromo(medio);
+
   // "Paga con $": solo tiene sentido en efectivo.
   document.getElementById('cobro-grupo-efectivo').classList.toggle('d-none', !esEfectivo || sinVuelto);
   actualizarVueltoCobro();
+}
+
+
+// -----------------------------------------------------------------------------
+// avisarPromo  (interna)
+//   Debajo de los medios: avisa si el elegido no sirve para algún combo del pedido.
+// -----------------------------------------------------------------------------
+function avisarPromo(medio) {
+  document.getElementById('cobro-aviso-promo')?.remove();
+  const afectados = medio && contexto?.promo ? contexto.promo.rechazan(medio.id) : [];
+  if (!afectados.length) return;
+  document.getElementById('cobro-medios').insertAdjacentHTML('afterend',
+    `<div id="cobro-aviso-promo" class="alert alert-warning font-weight-bold mt-2 mb-2" role="status" style="font-size: 15px">
+       <i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>
+       ${esc(afectados.map(c => c.nombre).join(', '))} no se paga con ${esc(medio.nombre)}.
+     </div>`);
+}
+
+// -----------------------------------------------------------------------------
+// cobrarSinPromo  (interna)
+//   El medio elegido no sirve para un combo: "Cambiar medio de pago" o "Quitar promo y cobrar $X".
+// -----------------------------------------------------------------------------
+async function cobrarSinPromo(medio, idCuenta, entregar, monto, afectados) {
+  const promo = contexto.promo;
+  if (promo.hayPagos) {
+    mostrarNotificacion(`Este pedido ya tiene un pago y el combo no acepta ${medio.nombre}. Elegí otro medio, o anulá el pedido y cargalo de nuevo sin el combo, traspasando la seña.`, 'warning');
+    return false;
+  }
+  const total = await promo.calcular(Number(medio.id), entregar);
+  if (total == null) return false;
+
+  const centavos = (n) => Math.round(Number(n) * 100);
+  // Una seña se respeta; si se estaba cobrando todo, se cobra todo el total nuevo.
+  const parcial = centavos(monto) < centavos(contexto.total) && centavos(monto) < centavos(total);
+  const cobrarAhora = parcial ? monto : total;
+  const sigue = await confirmarAccion({
+    titulo: 'El combo no acepta este medio',
+    mensaje: `${afectados.map(c => c.nombre).join(', ')} no se paga con ${medio.nombre}.\n\nCon la promo: ${formatearPesos(contexto.total)}\nSin la promo: ${formatearPesos(total)}`
+      + (parcial ? `\nSe cobra ahora: ${formatearPesos(monto)}` : ''),
+    textoConfirmar: `Quitar promo y cobrar ${formatearPesos(cobrarAhora)}`,
+    textoCancelar: 'Cambiar medio de pago'
+  });
+  if (!sigue) return false;
+  return promo.cobrar(Number(medio.id), idCuenta, entregar, cobrarAhora, total);
 }
 
 
@@ -424,7 +475,11 @@ export async function confirmarCobro(e) {
   let guardado = false;
   // try / finally: "finally" se ejecuta SIEMPRE al salir, así el botón nunca queda trabado.
   try {
-    guardado = await contexto.alConfirmar(Number(medio.id), idCuenta, contexto.permiteAnticipado ? entregarAhora : true, monto);
+    const entregar = contexto.permiteAnticipado ? entregarAhora : true;
+    const afectados = contexto.promo ? contexto.promo.rechazan(medio.id) : [];
+    guardado = afectados.length
+      ? await cobrarSinPromo(medio, idCuenta, entregar, monto, afectados)
+      : await contexto.alConfirmar(Number(medio.id), idCuenta, entregar, monto);
   } finally {
     $('#modal-cobro-pedido').off('hide.bs.modal', impedirCierre);   // antes de cerrar: si no, el cierre quedaría bloqueado
     procesandoCobro = false;
