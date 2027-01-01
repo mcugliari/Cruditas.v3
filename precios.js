@@ -211,6 +211,24 @@ function descuentoDeUnGrupo(lineas) {
 
 
 // -----------------------------------------------------------------------------
+// calcularCombo  (vista previa de un combo; la base es la fuente de verdad)
+//   El combo arma su docena con sus propias unidades y después resta su descuento fijo.
+//     lineas     -> como en resumirPedido, más `idUnidadNegocio`
+//     descuentos -> [{ id_unidad_negocio, importe }]
+//   excede = el descuento de alguna unidad de negocio supera lo que valen sus productos (ya con docena).
+// -----------------------------------------------------------------------------
+export function calcularCombo(lineas, descuentos) {
+  const r = resumirPedido(lineas);
+  const descCombo = (descuentos || []).reduce((n, d) => n + Number(d.importe), 0);
+  const excede = (descuentos || []).some(d => {
+    const propias = lineas.filter(l => Number(l.idUnidadNegocio) === Number(d.id_unidad_negocio));
+    return Number(d.importe) > resumirPedido(propias).total;
+  });
+  return { bruto: r.subtotal, descDocena: r.descuentoTotal, descCombo, total: r.total - descCombo, excede };
+}
+
+
+// -----------------------------------------------------------------------------
 // resumirPedido
 //   Totales del pedido a partir de sus líneas:
 //     lineas = [{ cantidad, precioUnidad, precioDocena, permiteDocena, grupoDocena }]  (una por producto)

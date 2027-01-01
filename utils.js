@@ -202,6 +202,15 @@ export function sumarDiasISO(fechaISO, dias) {
 // -----------------------------------------------------------------------------
 const MENSAJES_FUNCIONES = {
   // Promociones y combos (script 89)
+  // Combos al vender (script 90)
+  combos_requeridos: 'Este pedido tiene combos y esta pantalla no los puede guardar. Actualizá la página (Ctrl+F5).',
+  combo_invalido: 'No se pudo armar el combo. Quitalo del pedido y cargalo de nuevo.',
+  combo_no_vigente: 'Ese combo está desactivado o fuera de fecha.',
+  combo_lista_distinta: 'El combo es de otra lista de precios. Quitalo o volvé a la lista del combo.',
+  combo_componentes_no_coinciden: 'Al combo le faltan o le sobran productos, o el combo cambió. Armalo de nuevo.',
+  combo_descuento_excede: 'El descuento del combo supera el precio de sus productos. Revisá el combo en Promociones.',
+  combos_sin_medio_comun: 'Esos combos no comparten ningún medio de pago: cargalos en pedidos separados.',
+  medio_no_permitido_combo: 'El combo de este pedido no acepta ese medio de pago.',
   promo_nombre_invalido: 'El nombre del combo tiene que tener entre 1 y 60 caracteres.',
   promo_nombre_repetido: 'Ya existe un combo con ese nombre. Elegí otro.',
   promo_inexistente: 'Ese combo ya no existe. Actualizá la pantalla.',

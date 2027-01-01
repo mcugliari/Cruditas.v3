@@ -7,8 +7,15 @@ import {
   pedidoEditandoId, setPedidoEditandoId,
   pedidoEditandoEstado, setPedidoEditandoEstado,
   pedidoEditandoOriginal, setPedidoEditandoOriginal,
-  pedidoPagoOrigen, setPedidoPagoOrigen
+  pedidoPagoOrigen, setPedidoPagoOrigen,
+  carritoCombos, setCarritoCombos,
+  pedidoEditandoTeniaCombos, setPedidoEditandoTeniaCombos
 } from './state.js';
+import {
+  SECCION_COMBOS, combosHabilitados, cargarCombos, conectarCombos, renderCombos, hayArmado, cerrarArmado, resumenCombos,
+  htmlCarritoCombos, unidadesEnCombos, payloadCombos, errorEnCombos, fotoCombos, disolverPorCambioDeLista,
+  combosParaBorrador, restaurarCombos
+} from './combos.js';
 
 import { mostrarNotificacion, formatearFechaAR, obtenerFechaActualISO, mensajeErrorFuncion, esc, confirmarAccion, confirmarEntregaConSaldo, formatearPesos, esErrorDeConexion, nuevaClaveOperacion, hayConexion, MENSAJE_SIN_CONEXION } from './utils.js';
 import { abrirModalCobro } from './cobro.js';
@@ -60,7 +67,29 @@ let promesaInicioPOS = null;
 let totalCarritoActual = 0;
 let unidadesCarritoActual = 0;
 
+// ¿Hay algo cargado en el pedido (sueltos o combos)?
+function hayPedido() {
+  return Object.keys(carrito).length > 0 || carritoCombos.length > 0;
+}
+
+// Lo que combos.js necesita del POS.
+function contextoCombos() {
+  return {
+    productos: () => cacheProductos,
+    categorias: () => cacheCategorias,
+    precios: (idProd, idCat) => obtenerPrecioProducto(idProd, idCat),
+    idLista: () => Number(document.getElementById('select-lista-pedido')?.value || 0),
+    idEdicion: () => pedidoEditandoId,
+    bloqueado: () => guardandoPedido,
+    lineasSueltas: () => lineasSueltas(),
+    sumarSuelto: (id, cant) => { carrito[id] = (carrito[id] || 0) + Number(cant); },
+    redibujar: () => { renderizarGrillaPOS(); actualizarResumenCarrito(); },
+    irACombos: () => setCategoriaActivaPOS(SECCION_COMBOS)
+  };
+}
+
 export function inicializarPOS() {
+  conectarCombos(contextoCombos());
   // cargarSelectsPOS ya termina llamando a alCambiarCliente(), que a su vez
   // llama a cargarPOS(). Por eso no hace falta llamarlo de nuevo acá.
   // Se guarda la promesa en el momento de arrancar (antes de cualquier espera).
@@ -221,6 +250,9 @@ export async function cargarPOS() {
   setCachePrecios(precios || []);
   cachePreciosGrupo = preciosGrupo || [];
   idListaCargada = idLista;   // (F2) de qué lista son los precios que quedaron en el caché
+
+  await cargarCombos();
+  disolverPorCambioDeLista();
 
   renderizarGrillaPOS();
   if (veniaConError) mostrarNotificacion('Catálogo actualizado.');
@@ -458,10 +490,23 @@ export function renderizarGrillaPOS() {
       if (!secciones.has(clave)) secciones.set(clave, titularNombre(seccionDeCategoria(cat)));
     });
 
+    // La solapa Combos aparece solo donde se activó la prueba (o si hay un combo que se está armando).
+    const conCombos = combosHabilitados() || hayArmado();
     // Si todavía no hay solapa elegida (o la elegida ya no existe), usamos la primera.
-    if (!secciones.has(seccionSeleccionada)) seccionSeleccionada = secciones.keys().next().value ?? null;
+    if (!secciones.has(seccionSeleccionada) && !(conCombos && seccionSeleccionada === SECCION_COMBOS)) {
+      seccionSeleccionada = secciones.keys().next().value ?? null;
+    }
 
     let tabsHtml = '';
+    if (conCombos) {
+      const activa = seccionSeleccionada === SECCION_COMBOS;
+      tabsHtml += `
+        <button class="pos-category-tab ${activa ? 'is-active' : ''}" data-id="${SECCION_COMBOS}" aria-pressed="${activa}">
+          <i class="fas fa-tags pos-category-icon"></i> Combos
+          <span class="pos-tab-count d-none"></span>
+        </button>
+      `;
+    }
     secciones.forEach((texto, clave) => {
       const isActive = clave === seccionSeleccionada ? 'is-active' : '';
       tabsHtml += `
@@ -472,6 +517,14 @@ export function renderizarGrillaPOS() {
       `;
     });
     contenedorTabs.innerHTML = tabsHtml;
+  }
+
+  // Solapa Combos: su lista o el armado (mientras se arma, el buscador filtra los gustos a elegir).
+  if (seccionSeleccionada === SECCION_COMBOS && (!buscando || hayArmado())) {
+    renderCombos(contenedor, filtroBusqueda, normalizarTexto);
+    pintarErrorCargaPOS();
+    actualizarResumenCarrito();
+    return;
   }
 
   // 2. FILTRAR PRODUCTOS (Por búsqueda o por categoría activa)
@@ -689,10 +742,12 @@ export function alterarCantidad(idProducto, delta) {
 //   La llama actualizarResumenCarrito, que corre ante cualquier cambio del carrito.
 // -----------------------------------------------------------------------------
 function actualizarContadoresSolapas() {
-  const unidadesPorSeccion = {};
-  Object.keys(carrito).forEach(idProd => {
+  const unidadesPorSeccion = { [SECCION_COMBOS]: 0 };
+  // Sueltos y productos dentro de combos.
+  const cargados = [...Object.entries(carrito), ...unidadesEnCombos().map(i => [i.id_producto, i.cantidad])];
+  cargados.forEach(([idProd, cantidad]) => {
     if (Number(idProd) === 999) return;
-    const cant = Number(carrito[idProd]) || 0;
+    const cant = Number(cantidad) || 0;
     if (cant <= 0) return;
     const p = cacheProductos.find(x => Number(x.id) === Number(idProd));
     if (!p) return;
@@ -701,6 +756,8 @@ function actualizarContadoresSolapas() {
     const clave = seccionDeCategoria(cat).toLowerCase();
     unidadesPorSeccion[clave] = (unidadesPorSeccion[clave] || 0) + cant;
   });
+
+  unidadesPorSeccion[SECCION_COMBOS] = carritoCombos.length;   // en Combos se cuentan combos, no unidades
 
   document.querySelectorAll('.pos-category-tab').forEach(tab => {
     const unidades = unidadesPorSeccion[tab.dataset.id] || 0;
@@ -746,6 +803,20 @@ function sincronizarTarjeta(idProducto, cant) {
 // (calcularDescuentoDocena y resumirPedido viven ahora en precios.js: son funciones puras con pruebas
 //  automáticas en tests/. Acá solo se las usa para mostrar el resumen; el servidor es la fuente de verdad.)
 
+// Productos sueltos del pedido, con el formato de precios.js.
+function lineasSueltas() {
+  const idLista = document.getElementById('select-lista-pedido')?.value;
+  return Object.entries(carrito).flatMap(([idProd, cantidad]) => {
+    const p = cacheProductos.find(x => Number(x.id) === Number(idProd));
+    const cant = Number(cantidad) || 0;
+    if (Number(idProd) === 999 || !p || cant <= 0) return [];
+    const idCat = p.id_categoria || p.idCategoria;
+    const precios = obtenerPrecioProducto(p.id, idCat, idLista);
+    const cat = cacheCategorias.find(c => Number(c.id) === Number(idCat));
+    return [{ cantidad: cant, precioUnidad: precios.unidad || 0, precioDocena: precios.docena || 0, permiteDocena: !!p.m_permite_docena, grupoDocena: cat?.id_grupo_docena ?? null }];
+  });
+}
+
 export function actualizarResumenCarrito() {
   const contenedorItems = document.getElementById('resumen-carrito-items');
   const keys = Object.keys(carrito);
@@ -756,7 +827,7 @@ export function actualizarResumenCarrito() {
     if (el) el.innerText = texto;
   };
 
-  if (keys.length === 0) {
+  if (keys.length === 0 && carritoCombos.length === 0) {
     if (contenedorItems) contenedorItems.innerHTML = `<p class="pos-cart-empty">El carrito está vacío</p>`;
     poner('cant-total-items', '0');
     poner('badge-carrito', '0');
@@ -832,9 +903,14 @@ export function actualizarResumenCarrito() {
   });
 
   // 2. Totales y descuento por docena combinada (funciones puras de precios.js)
-  const {
-    unidades: totalItems, subtotal: subtotalSinDescuento, descuentoTotal, descuentos, sinPrecio, total: montoTotalFinal
-  } = resumirPedido(lineasPedido);
+  const sueltos = resumirPedido(lineasPedido);
+  const { descuentoTotal, descuentos, sinPrecio } = sueltos;
+  // Los combos se suman aparte: cada uno trae su docena y su descuento.
+  const combos = resumenCombos();
+  const totalItems = sueltos.unidades + combos.unidades;
+  const subtotalSinDescuento = sueltos.subtotal + combos.bruto;
+  const montoTotalFinal = Math.round((sueltos.total + combos.total) * 100) / 100;
+  html = html.replace('<ul class="pos-cart-list">', () => '<ul class="pos-cart-list">' + htmlCarritoCombos(combos));
 
   html += '</ul>';
 
@@ -868,7 +944,14 @@ export function actualizarResumenCarrito() {
         <dd>${formatearPesos(-d.descuento)}</dd>
       </div>`).join(''));
   }
-  document.getElementById('pos-desglose')?.classList.toggle('d-none', descuentoTotal <= 0);
+  // Un renglón por combo (su docena y su descuento juntos). El renglón de docena queda solo para lo suelto.
+  dl?.querySelector('.pos-desglose-desc')?.classList.toggle('d-none', descuentoTotal <= 0);
+  dl?.insertAdjacentHTML('beforeend', combos.entradas.map(e => `
+      <div class="pos-desglose-desc pos-desglose-grupo">
+        <dt>${esc(e.nombre)}</dt>
+        <dd>${formatearPesos(-(e.descDocena + e.descCombo))}</dd>
+      </div>`).join(''));
+  dl?.classList.toggle('d-none', descuentoTotal + combos.descuento <= 0);
   poner('monto-total-pedido', textoTotal);
   // Los guardamos para mostrarlos en la ventana de cobro.
   totalCarritoActual = montoTotalFinal;
@@ -893,7 +976,8 @@ function fotoPedidoEnPantalla() {
     cliente: String(document.getElementById('select-cliente-pedido')?.value || ''),
     lista: String(document.getElementById('select-lista-pedido')?.value || ''),
     referencia: (document.getElementById('input-ref-cliente')?.value || '').trim(),
-    items
+    items,
+    combos: fotoCombos()
   });
 }
 
@@ -921,6 +1005,9 @@ export async function resetearPedido() {
   setPedidoPagoOrigen(null);    // y se corta el vínculo con el pago de un pedido anulado (opción B)
   actualizarModoEdicionPOS();   // vuelve el título, los colores y los botones de un pedido nuevo
   setCarrito({});
+  setCarritoCombos([]);
+  setPedidoEditandoTeniaCombos(false);
+  cerrarArmado();
   guardarBorrador(true);   // (B2) pedido en blanco: el borrador de esta persona se borra ya mismo
 
   // 3. Recargar la grilla de precios del POS
@@ -1028,6 +1115,8 @@ function resumenCarrito() {
     const cant = Number(carrito[id]) || 0;
     if (cant > 0) { productos++; unidades += cant; }
   });
+  productos += carritoCombos.length;   // cada combo cuenta como un producto
+  unidades += unidadesEnCombos().reduce((n, i) => n + i.cantidad, 0);
   return { productos, unidades };
 }
 
@@ -1089,7 +1178,7 @@ function deshacerQuitados() {
 async function deshacerVaciado() {
   const p = pendienteDeshacer;
   pendienteDeshacer = null;
-  const pedidoOcupado = () => pedidoEditandoId || Object.keys(carrito).length > 0;
+  const pedidoOcupado = () => pedidoEditandoId || hayPedido();
   if (!p || p.tipo !== 'vaciar' || p.carritoRef !== carrito || pedidoOcupado()) {
     mostrarNotificacion('Ya no se puede deshacer: empezaste otro pedido.', 'warning');
     return;
@@ -1119,6 +1208,7 @@ async function deshacerVaciado() {
   if (inputRef) inputRef.value = f.referencia;
 
   Object.assign(carrito, f.carrito);   // se repone "por dentro": sigue siendo el mismo objeto carrito
+  setCarritoCombos(f.combos);
   renderizarGrillaPOS();               // se ve ya, sin esperar a la base
   await cargarPOS();                   // y se recargan los precios con la lista restaurada
   anunciar('Pedido restaurado.');
@@ -1145,6 +1235,7 @@ export async function vaciarCarrito() {
   // Foto del pedido ANTES de vaciar: resetearPedido borra también cliente, lista y referencia.
   const foto = {
     carrito: { ...carrito },
+    combos: [...carritoCombos],
     idCliente: (document.getElementById('select-cliente-pedido') || {}).value || '',
     idLista: (document.getElementById('select-lista-pedido') || {}).value || '',
     referencia: (document.getElementById('input-ref-cliente') || {}).value || ''
@@ -1263,13 +1354,15 @@ function guardarBorrador(ahora = false) {
       if (n > 0 && Number(id) !== 999) items[id] = n;
     });
     const referencia = (document.getElementById('input-ref-cliente')?.value || '').trim();
-    if (Object.keys(items).length === 0 && !referencia && !claveOperacion) { borrarBorradorPropio(); return; }
+    const combos = combosParaBorrador();
+    if (Object.keys(items).length === 0 && combos.length === 0 && !referencia && !claveOperacion) { borrarBorradorPropio(); return; }
 
     localStorage.setItem(CLAVE_BORRADOR, JSON.stringify({
       v: 1,
       usuario: usuarioBorrador,
       guardado: Date.now(),
       carrito: items,
+      combos,
       cliente: String(document.getElementById('select-cliente-pedido')?.value || ''),
       lista: String(document.getElementById('select-lista-pedido')?.value || ''),
       referencia,
@@ -1310,7 +1403,7 @@ async function recuperarBorradorPedido() {
       return;
     }
     // Solo se recupera sobre un pedido nuevo y vacío.
-    if (pedidoEditandoId || Object.keys(carrito).length > 0) return;
+    if (pedidoEditandoId || hayPedido()) return;
 
     // Los productos que ya no están en el catálogo se sacan.
     const items = {};
@@ -1320,7 +1413,8 @@ async function recuperarBorradorPedido() {
       if (n <= 0) return;
       if (cacheProductos.some(p => Number(p.id) === Number(id))) items[id] = n; else quitados++;
     });
-    if (Object.keys(items).length === 0) { localStorage.removeItem(CLAVE_BORRADOR); return; }
+    const combos = Array.isArray(b.combos) ? b.combos : [];
+    if (Object.keys(items).length === 0 && combos.length === 0) { localStorage.removeItem(CLAVE_BORRADOR); return; }
 
     // Cliente (alCambiarCliente también deja puesta la lista del cliente y los rótulos de la referencia).
     const selectCli = document.getElementById('select-cliente-pedido');
@@ -1345,6 +1439,7 @@ async function recuperarBorradorPedido() {
     if (typeof b.clave === 'string' && /^[0-9a-f-]{36}$/i.test(b.clave)) claveOperacion = b.clave;
 
     setCarrito(items);
+    restaurarCombos(combos);
     renderizarGrillaPOS();
     actualizarResumenCarrito();
 
@@ -1459,8 +1554,13 @@ async function guardarPedidoSinBloqueo(estadoInicial, cobro = null) {
   }
 
   const keys = Object.keys(carrito);
-  if (keys.length === 0) {
+  if (!hayPedido()) {
     mostrarNotificacion('Agregá al menos un producto al carrito.', 'warning');
+    return;
+  }
+  const comboConProblema = errorEnCombos();
+  if (comboConProblema) {
+    mostrarNotificacion(comboConProblema, 'warning');
     return;
   }
 
@@ -1507,7 +1607,7 @@ async function guardarPedidoSinBloqueo(estadoInicial, cobro = null) {
     }
     items.push({ id_producto: Number(p.id), cantidad });
   }
-  if (items.length === 0) {
+  if (items.length === 0 && carritoCombos.length === 0) {
     mostrarNotificacion('Agregá al menos un producto al carrito.', 'warning');
     return;
   }
@@ -1530,6 +1630,8 @@ async function guardarPedidoSinBloqueo(estadoInicial, cobro = null) {
     p_referencia: nombreReferencia,
     p_estado: estadoInicial,
     p_items: items,
+    // Solo se manda si hay combos (o los tenía): un pedido común no depende del parámetro nuevo.
+    ...(carritoCombos.length || pedidoEditandoTeniaCombos ? { p_combos: payloadCombos() } : {}),
     p_id_medio: cobro ? cobro.idMedio : null,
     p_id_cuenta: cobro ? cobro.idCuenta : null,
     // Solo se manda en la opción B (así un pedido común no depende de la función nueva).
@@ -1737,8 +1839,13 @@ export async function iniciarCobroPOS() {
     mostrarNotificacion('Este pedido recibe el pago de un pedido anulado: guardalo con "Solo preparar" y la diferencia se cobra después desde el listado.', 'warning');
     return;
   }
-  if (Object.keys(carrito).length === 0) {
+  if (!hayPedido()) {
     mostrarNotificacion('Agregá al menos un producto al carrito.', 'warning');
+    return;
+  }
+  const comboConProblema = errorEnCombos();
+  if (comboConProblema) {
+    mostrarNotificacion(comboConProblema, 'warning');
     return;
   }
 
@@ -1779,7 +1886,7 @@ export async function iniciarCobroPOS() {
       await guardarPedido(estado, { idMedio, idCuenta, ...(esParcial ? { monto: Number(monto) } : {}) });
       // Si guardó bien, guardarPedido vació el carrito (resetearPedido). Si falló, el
       // carrito sigue lleno.
-      return Object.keys(carrito).length === 0;
+      return !hayPedido();
     }
   });
 }

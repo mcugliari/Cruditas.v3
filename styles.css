@@ -2011,3 +2011,38 @@ input.reparto-monto.form-control { font-size: 17px !important; height: 42px; }
 #sec-categorias-productos .nav-tabs .nav-link { min-height: 44px; font-weight: 700; color: var(--cruditas-muted); }
 #sec-categorias-productos .nav-tabs .nav-link.active { color: var(--cruditas-ink); border-top: 3px solid var(--cruditas-brand); }
 #sec-categorias-productos .btn { min-height: 38px; }
+
+/* ===== COMBOS EN EL POS (etapa 2). Para revertir: borrar desde acá hasta el final. ===== */
+#sec-pedidos .combo-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 11px; }
+#sec-pedidos .combo-tarjeta { display: flex; flex-direction: column; gap: 6px; padding: 14px; text-align: left; font-size: 15px;
+  background: #fff; color: #1b2a3d; border: 1px solid #d5dce6; border-top: 4px solid #e9b83f; border-radius: 14px; }
+#sec-pedidos .combo-tarjeta strong { font-size: 1.1rem; }
+#sec-pedidos .combo-ahorro { color: #8a5a00; font-weight: 700; }
+#sec-pedidos .combo-armar { margin-top: auto; font-weight: 700; }
+#sec-pedidos .combo-armado { font-size: 15px; }
+#sec-pedidos .combo-nombre { font-size: 1.25rem; font-weight: 700; }
+#sec-pedidos .combo-comp { background: #fff; border: 1px solid #d5dce6; border-radius: 14px; padding: 12px; margin-bottom: 11px; }
+#sec-pedidos .combo-comp-titulo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+#sec-pedidos .combo-estado { font-weight: 700; color: #8a5a00; }
+#sec-pedidos .combo-estado.is-ok { color: #1c7c3f; }
+#sec-pedidos .combo-comp progress { width: 100%; height: 10px; accent-color: #e9b83f; }
+#sec-pedidos .combo-fila { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-top: 1px solid #edf0f4; }
+#sec-pedidos .combo-fila.is-elegida { background: #fff7e2; }
+#sec-pedidos .combo-prod { flex: 1; min-width: 0; font-weight: 600; }
+#sec-pedidos .combo-prod small { display: block; font-size: 15px; color: #6b7685; font-weight: 400; }
+#sec-pedidos .combo-btn { min-width: 44px; min-height: 40px; font-size: 1.05rem; font-weight: 700; border: 1px solid #cbd3de; border-radius: 10px; background: #fff; color: #1b2a3d; }
+#sec-pedidos .combo-btn:disabled { opacity: .35; }
+#sec-pedidos .combo-n { min-width: 26px; text-align: center; font-size: 1.1rem; font-weight: 700; }
+#sec-pedidos .combo-pie { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px;
+  background: #fff; border: 1px solid #d5dce6; border-radius: 14px; padding: 12px; box-shadow: 0 -4px 14px rgba(27, 45, 71, .12); }
+#sec-pedidos .combo-pie-botones { display: flex; gap: 14px; }
+#sec-pedidos .combo-pie-botones .btn, #sec-pedidos .pos-cart-combo-botones .btn { min-height: 40px; font-size: 15px; }
+
+#sec-pedidos .pos-cart-list .pos-cart-combo { grid-column: 1 / -1; list-style: none; margin: 0 0 8px; padding: 8px 10px; font-size: 15px;
+  color: #e5e9f0; background: rgba(233, 184, 63, .1); border-left: 4px solid #e9b83f; border-radius: 10px; }
+#sec-pedidos .pos-cart-combo-titulo { display: flex; justify-content: space-between; gap: 8px; }
+#sec-pedidos .pos-cart-combo ul { list-style: none; margin: 4px 0 6px; padding: 0; }
+#sec-pedidos .pos-cart-combo ul li { display: flex; justify-content: space-between; gap: 8px; }
+#sec-pedidos .pos-cart-combo ul li.is-desc { color: #f0c75e; }
+#sec-pedidos .pos-cart-combo-error { color: #ffb4b4; font-weight: 700; margin-bottom: 6px; }
+#sec-pedidos .pos-cart-combo-botones { display: flex; justify-content: space-between; gap: 10px; }

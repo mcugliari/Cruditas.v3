@@ -1,5 +1,6 @@
 import { supabaseAdmin } from './config.js';
-import { carrito, setPedidoEditandoId, setPedidoEditandoEstado, setPedidoPagoOrigen, setCarrito } from './state.js';
+import { carrito, carritoCombos, setCarritoCombos, setPedidoEditandoTeniaCombos, setPedidoEditandoId, setPedidoEditandoEstado, setPedidoPagoOrigen, setCarrito } from './state.js';
+import { cargarCombosDePedido, rearmarCombosDePedido, cerrarArmado } from './combos.js';
 import { mostrarNotificacion, obtenerFechaActualISO, mensajeErrorFuncion, confirmarAccion, confirmarEntregaConSaldo, esErrorDeConexion, nuevaClaveOperacion, formatearPesos } from './utils.js';
 import { mostrarAvisoConAccion } from './avisoAccion.js';   // aviso fijo cuando se corta la conexión y no se sabe si el cobro quedó registrado
 import { abrirModalCobro } from './cobro.js';
@@ -1047,7 +1048,7 @@ export async function cobrarPedido(idPedido, entregar = false) {
 //   Lleva a la pantalla del POS los datos de un pedido (cliente, lista, referencia y productos). La usan
 //   editarPedido (para editar ese pedido) y cargarPedidoConPago (para armar uno nuevo parecido).
 // -----------------------------------------------------------------------------
-async function volcarPedidoEnPOS(pedido) {
+async function volcarPedidoEnPOS(pedido, { rearmarCombos = false } = {}) {
   const linkPedidos = document.querySelector('#menu-navegacion .nav-link[data-section="pedidos"]');
   navegarA('pedidos', linkPedidos);
 
@@ -1055,6 +1056,10 @@ async function volcarPedidoEnPOS(pedido) {
   // llegan los datos de la base. Si pusiéramos los valores del pedido antes de que termine, esa reconstrucción
   // los pisaría. Por eso esperamos acá.
   await esperarPOSListo();
+
+  // Se descartan los combos que hubiera en pantalla antes de cambiar de cliente y de lista.
+  setCarritoCombos([]);
+  cerrarArmado();
 
   // Cliente. El cliente usa Select2, que dibuja su propio cuadro encima del <select>: cambiar solo .value no
   // actualiza lo que se ve. trigger('change.select2') le avisa SOLO a Select2, sin disparar alCambiarCliente.
@@ -1082,9 +1087,13 @@ async function volcarPedidoEnPOS(pedido) {
   (pedido.TB_DPEDIDOS || []).forEach(item => {
     const idProd = item.id_producto;
     if (Number(idProd) === 999) return; // el descuento por docena se recalcula al guardar
+    if (item.id_combo != null) return;   // los productos de un combo van en su bloque
     nuevoCarrito[idProd] = (nuevoCarrito[idProd] || 0) + item.cantidad;
   });
   setCarrito(nuevoCarrito);
+  // Al editar, los combos se conservan; en un pedido nuevo (opción B) se arman con las condiciones de hoy.
+  if (rearmarCombos) rearmarCombosDePedido(pedido);
+  else cargarCombosDePedido(pedido);
 
   renderizarGrillaPOS();
   actualizarModoEdicionPOS();
@@ -1106,7 +1115,7 @@ export async function cargarPedidoConPago(idOrigen) {
   }
 
   // Si ya hay un pedido armado en el POS, se pregunta antes de pisarlo.
-  if (Object.keys(carrito).length > 0) {
+  if (Object.keys(carrito).length > 0 || carritoCombos.length > 0) {
     const sigue = await confirmarAccion({
       titulo: 'Reemplazar el pedido del POS',
       mensaje: 'Ya hay un pedido armado en el POS. Si seguís, se reemplaza por el nuevo pedido con el pago del #' + idOrigen + '.',
@@ -1119,7 +1128,7 @@ export async function cargarPedidoConPago(idOrigen) {
   try {
     const { data: pedido, error } = await supabaseAdmin
       .from('TB_TPEDIDOS')
-      .select('*, TB_DPEDIDOS(id_producto, cantidad)')
+      .select('*, TB_DPEDIDOS(id_producto, cantidad, id_combo), TB_DPEDIDOS_COMBOS(*)')
       .eq('id', idOrigen)
       .single();
     if (error || !pedido) {
@@ -1130,10 +1139,11 @@ export async function cargarPedidoConPago(idOrigen) {
     // Es un pedido NUEVO (no se edita ninguno): solo queda anotado de dónde viene el pago.
     setPedidoEditandoId(null);
     setPedidoEditandoEstado(null);
+    setPedidoEditandoTeniaCombos(false);
     setPedidoPagoOrigen({ id: Number(idOrigen), aDevolver: datos.aDevolver });
     actualizarModoEdicionPOS();
 
-    await volcarPedidoEnPOS(pedido);
+    await volcarPedidoEnPOS(pedido, { rearmarCombos: true });
     mostrarNotificacion(`Pedido nuevo con el pago del #${idOrigen}: cambialo si hace falta y guardalo con "Solo preparar".`, 'info');
   } catch (err) {
     console.error('Error en cargarPedidoConPago:', err);
@@ -1148,7 +1158,7 @@ export async function editarPedido(idPedido) {
   try {
     const { data: pedido, error } = await supabaseAdmin
       .from('TB_TPEDIDOS')
-      .select('*, TB_DPEDIDOS(id_producto, cantidad)')
+      .select('*, TB_DPEDIDOS(id_producto, cantidad, precioUnitario, subTotal, id_grupo_docena, id_combo), TB_DPEDIDOS_COMBOS(*)')
       .eq('id', idPedido)
       .single();
 
@@ -1158,6 +1168,7 @@ export async function editarPedido(idPedido) {
     }
 
     setPedidoEditandoId(pedido.id);
+    setPedidoEditandoTeniaCombos((pedido.TB_DPEDIDOS_COMBOS || []).length > 0);
     setPedidoEditandoEstado(pedido.estado);   // EN_PREPARACION o LISTO: el POS lo muestra y lo conserva al guardar
     setPedidoPagoOrigen(null);                // editar un pedido corta cualquier vínculo con un pago pendiente (opción B)
     actualizarModoEdicionPOS();

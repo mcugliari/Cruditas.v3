@@ -19,6 +19,20 @@
 // Lista 1 (minorista): empanada $1.500, con la bondiola con precio propio ($1.600); docena de tradicionales $17.000;
 //                      pizza $9.500 sin grupo; pizza con docena $3.000 / docena $33.500.
 // Lista 2 (mayorista): empanada $1.400 / docena $16.000.
+import { calcularCombo } from '../precios.js';
+
+const EMP = { precioUnidad: 1500, precioDocena: 17000, permiteDocena: true, grupoDocena: 1, idUnidadNegocio: 1 };
+const PIZ = { precioUnidad: 10000, precioDocena: 0, permiteDocena: false, grupoDocena: null, idUnidadNegocio: 2 };
+const DESC = [{ id_unidad_negocio: 1, importe: 1000 }, { id_unidad_negocio: 2, importe: 2000 }];
+export const CASOS_COMBO = [
+  { nombre: '12 empanadas + pizza', lineas: [{ ...EMP, cantidad: 12 }, { ...PIZ, cantidad: 1 }], descuentos: DESC,
+    esperado: { docena: 1000, combo: 3000, total: 24000, excede: false } },
+  { nombre: '6 empanadas no hacen docena', lineas: [{ ...EMP, cantidad: 6 }], descuentos: [DESC[0]],
+    esperado: { docena: 0, combo: 1000, total: 8000, excede: false } },
+  { nombre: 'descuento mayor que la unidad de negocio', lineas: [{ ...EMP, cantidad: 1 }, { ...PIZ, cantidad: 1 }],
+    descuentos: [{ id_unidad_negocio: 1, importe: 2000 }], esperado: { excede: true } }
+];
+
 export const PRECIOS = [
   { id_lista_precio: 1, id_categoria: 1, id_producto: null, precio_unidad: 1500 },
   { id_lista_precio: 1, id_categoria: 1, id_producto: 20,   precio_unidad: 1600 },
@@ -170,6 +184,7 @@ export const CASOS_FORMATO = [
 
 // -----------------------------------------------------------------------------
 // ejecutarTodo
+//   CASOS_COMBO usa calcularCombo (importado arriba): docena dentro del combo y después su descuento.
 //   Corre todos los casos con las funciones que se le pasan y devuelve una lista:
 //   [{ grupo, nombre, ok, esperado, obtenido }]. No lanza errores: informa cada resultado.
 // -----------------------------------------------------------------------------
@@ -248,6 +263,12 @@ export function ejecutarTodo({ buscarPrecio, calcularSubtotalItem, resumirPedido
     const r = resumirPedido(c.lineas);
     const obtenido = { docenas: r.docenasCompletas, descuento: r.descuentoTotal, sinPrecio: r.sinPrecio.length };
     sumar('Grupo de docena', c.nombre, Object.keys(c.esperado).every(k => casiIgual(obtenido[k], c.esperado[k])), c.esperado, obtenido);
+  });
+
+  CASOS_COMBO.forEach(c => {
+    const r = calcularCombo(c.lineas, c.descuentos);
+    const obtenido = { docena: r.descDocena, combo: r.descCombo, total: r.total, excede: r.excede };
+    sumar('Combo', c.nombre, Object.keys(c.esperado).every(k => obtenido[k] === c.esperado[k]), c.esperado, obtenido);
   });
 
   CASOS_FORMATO.forEach(c => {

@@ -19,6 +19,14 @@ export function setPedidoPagoOrigen(val) { pedidoPagoOrigen = val; }
 export let carrito = {};
 export function setCarrito(nuevo) { carrito = nuevo; }
 
+// Combos del pedido que está en el POS (ver combos.js). Siempre se reemplaza la lista, no se modifica.
+export let carritoCombos = [];
+export function setCarritoCombos(nuevos) { carritoCombos = nuevos; }
+
+// El pedido que se está editando tenía combos al abrirlo (si se quitan todos hay que mandar la lista vacía).
+export let pedidoEditandoTeniaCombos = false;
+export function setPedidoEditandoTeniaCombos(val) { pedidoEditandoTeniaCombos = val; }
+
 export let cacheProductos = [];
 export function setCacheProductos(val) { cacheProductos = val; }
 
