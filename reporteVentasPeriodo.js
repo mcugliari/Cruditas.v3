@@ -471,7 +471,7 @@ function dibujarResumenUnidadesNegocioCobrado(filas, total) {
           </tfoot>
         </table>
       </div>
-      <p class="small text-muted mt-2 mb-0">Cada pago se reparte entre las líneas del pedido en proporción a lo cobrado; el descuento por docena va a su propia unidad de negocio. Un pedido con productos de más de una unidad cuenta como pedido en cada una, por eso los pedidos por unidad pueden sumar más que el total (el total de la fila final cuenta cada pedido una sola vez). La plata sí suma exacto.</p>`;
+      <p class="small text-muted mt-2 mb-0">Cada pago se reparte entre las líneas del pedido en proporción a lo cobrado; los descuentos por docena y por promos van a su propia unidad de negocio. Un pedido con productos de más de una unidad cuenta como pedido en cada una, por eso los pedidos por unidad pueden sumar más que el total (el total de la fila final cuenta cada pedido una sola vez). La plata sí suma exacto.</p>`;
 }
 
 // =============================================================================

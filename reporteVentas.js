@@ -282,6 +282,7 @@ export async function generarResumenVentasProductos() {
   const productosAgrupados = {};
   // Suma (negativa) de los descuentos por docena: no se muestra como fila, pero se resta de los totales.
   let descuentoTotal = 0;
+  let descuentoPromos = 0;   // parte de ese total que es de promos (script 92 les pone otro nombre)
 
   filas.forEach(item => {
     // El renglón de descuento (producto 999) guarda "docenas" en cantidad:
@@ -297,6 +298,7 @@ export async function generarResumenVentasProductos() {
     // de su unidad de negocio y al total de descuentos de la nota.
     if (esDescuento) {
       descuentoTotal += monto;
+      if (item.producto === 'Descuento por promos') descuentoPromos += monto;
       sumarDescuentoATarjeta(tarjetas, item, monto);
       return;
     }
@@ -359,7 +361,7 @@ export async function generarResumenVentasProductos() {
     document.getElementById('total-resumen-monto').innerText = formatearPesos(totalMontoGral);
   }
 
-  mostrarNotaDescuento(descuentoTotal);
+  mostrarNotaDescuento(descuentoTotal, descuentoPromos);
 }
 
 // -----------------------------------------------------------------------------
@@ -467,14 +469,16 @@ async function mostrarNotaImpagos(fDesde, fHasta, idCliente) {
 //   Como la bonificación no es una fila, los totales ya la traen restada. Esta nota lo
 //   aclara debajo de la tabla. Con 0 se oculta.
 // -----------------------------------------------------------------------------
-function mostrarNotaDescuento(descuento) {
+function mostrarNotaDescuento(descuento, promos = 0) {
   const nota = document.getElementById('nota-resumen-descuento');
   if (!nota) return;
   const hay = Number(descuento) !== 0;
   nota.classList.toggle('d-none', !hay);
   if (hay) {
-    const monto = formatearPesos(Math.abs(descuento));
-    nota.innerText = `Los totales incluyen descuentos por docena por -${monto}.`;
+    const partes = [['por docena', descuento - promos], ['por promos', promos]]
+      .filter(([, n]) => Math.round(n * 100) !== 0)
+      .map(([texto, n]) => `${texto} por -${formatearPesos(Math.abs(n))}`);
+    nota.innerText = `Los totales incluyen descuentos ${partes.join(' y ')}.`;
   }
 }
 

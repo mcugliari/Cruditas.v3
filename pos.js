@@ -490,7 +490,7 @@ export function renderizarGrillaPOS() {
       if (!secciones.has(clave)) secciones.set(clave, titularNombre(seccionDeCategoria(cat)));
     });
 
-    // La solapa Combos aparece solo donde se activó la prueba (o si hay un combo que se está armando).
+    // La solapa Promos aparece si hay alguna vigente (o si se está editando una).
     const conCombos = combosHabilitados() || hayArmado();
     // Si todavía no hay solapa elegida (o la elegida ya no existe), usamos la primera.
     if (!secciones.has(seccionSeleccionada) && !(conCombos && seccionSeleccionada === SECCION_COMBOS)) {
@@ -502,7 +502,7 @@ export function renderizarGrillaPOS() {
       const activa = seccionSeleccionada === SECCION_COMBOS;
       tabsHtml += `
         <button class="pos-category-tab ${activa ? 'is-active' : ''}" data-id="${SECCION_COMBOS}" aria-pressed="${activa}">
-          <i class="fas fa-tags pos-category-icon"></i> Combos
+          <i class="fas fa-tags pos-category-icon"></i> Promos
           <span class="pos-tab-count d-none"></span>
         </button>
       `;

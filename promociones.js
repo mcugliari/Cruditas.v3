@@ -24,7 +24,7 @@ async function cargar() {
     supabaseAdmin.rpc('revisar_promociones')
   ]);
   const fallo = r.find(x => x.error);
-  if (fallo) return mensajeErrorFuncion(fallo.error, 'combo');
+  if (fallo) return mensajeErrorFuncion(fallo.error, 'promo');
   const [promos, listas, productos, categorias, grupos, unidades, medios, revisar] = r.map(x => x.data || []);
   // La categoría 99 (descuento por docena) no es vendible.
   const reales = categorias.filter(c => Number(c.id) !== 99);
@@ -46,7 +46,7 @@ export async function abrirPromociones() {
   tbody.innerHTML = fila('Cargando…');
   const error = await cargar();
   if (error) { tbody.innerHTML = fila(esc(error)); return; }
-  if (!d.promos.length) { tbody.innerHTML = fila('Todavía no hay combos. Tocá «Nuevo combo» para crear el primero.'); return; }
+  if (!d.promos.length) { tbody.innerHTML = fila('Todavía no hay promos. Tocá «Nueva promo» para crear la primera.'); return; }
 
   const hoy = obtenerFechaActualISO();
   const fecha = (f) => f.split('-').reverse().join('/');
@@ -100,13 +100,13 @@ function pintarDescuentos() {
 
 function total() {
   const suma = [...document.querySelectorAll('.promo-importe')].reduce((s, i) => s + (Number(i.value) || 0), 0);
-  el('promo-total').textContent = 'Descuento total del combo: ' + formatearPesos(suma);
+  el('promo-total').textContent = 'Descuento total de la promo: ' + formatearPesos(suma);
 }
 
 function abrirFormulario(promo, copia = false) {
   idActual = promo && !copia ? promo.id : null;
   el('form-promo').reset();
-  el('promo-titulo').textContent = idActual ? 'Editar combo' : 'Nuevo combo';
+  el('promo-titulo').textContent = idActual ? 'Editar promo' : 'Nueva promo';
   el('promo-nombre').value = promo ? (copia ? `${promo.nombre} (copia)`.slice(0, 60) : promo.nombre) : '';
   el('promo-lista').innerHTML = opciones(d.listas.map(l => ({ id: l.id, nombre: l.activa ? l.nombre : `${l.nombre} (deshabilitada)` })),
                                          promo?.id_lista_precio, 'Elegí la lista…');
@@ -147,9 +147,9 @@ async function guardar(evento) {
         .map(i => ({ id_unidad_negocio: Number(i.dataset.unidad), importe: Number(i.value) || 0 })),
       p_medios: [...document.querySelectorAll('#promo-medios input:checked')].map(i => Number(i.value))
     });
-    if (error) return mostrarNotificacion(mensajeErrorFuncion(error, 'combo'), 'danger');
+    if (error) return mostrarNotificacion(mensajeErrorFuncion(error, 'promo'), 'danger');
     $('#modal-promo').modal('hide');
-    mostrarNotificacion('Combo guardado.');
+    mostrarNotificacion('Promo guardada.');
     abrirPromociones();
   } finally {
     boton.disabled = false;
@@ -157,11 +157,11 @@ async function guardar(evento) {
 }
 
 async function cambiarEstado(promo) {
-  if (promo.activo && !await confirmarAccion({ titulo: 'Desactivar combo', mensaje: `¿Desactivar "${promo.nombre}"?`,
+  if (promo.activo && !await confirmarAccion({ titulo: 'Desactivar promo', mensaje: `¿Desactivar "${promo.nombre}"?`,
                                                textoConfirmar: 'Sí, desactivar', peligro: true })) return;
   const { error } = await supabaseAdmin.rpc('cambiar_estado_promocion', { p_id: promo.id, p_activo: !promo.activo });
-  if (error) return mostrarNotificacion(mensajeErrorFuncion(error, 'combo'), 'danger');
-  mostrarNotificacion(promo.activo ? 'Combo desactivado.' : 'Combo activado.');
+  if (error) return mostrarNotificacion(mensajeErrorFuncion(error, 'promo'), 'danger');
+  mostrarNotificacion(promo.activo ? 'Promo desactivada.' : 'Promo activada.');
   abrirPromociones();
 }
 

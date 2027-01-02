@@ -14,7 +14,7 @@ export async function obtenerPedidoParaImprimir(idPedido) {
   // Se agregan id, id_categoria e id_producto al SELECT para que el filtro funcione
   const { data: pedido, error } = await supabaseAdmin
     .from('TB_TPEDIDOS')
-    .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(id_producto, cantidad, precioUnitario, subTotal, TB_BUNIDADES_NEGOCIO(nombre), TB_BGRUPOS_DOCENA(nombre), TB_BPRODUCTOS(id, id_categoria, nombre, TB_BCATEGORIAS(nombre)))')
+    .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(id_producto, cantidad, precioUnitario, subTotal, id_grupo_docena, id_combo, TB_BUNIDADES_NEGOCIO(nombre), TB_BGRUPOS_DOCENA(nombre), TB_BPRODUCTOS(id, id_categoria, nombre, TB_BCATEGORIAS(nombre))), TB_DPEDIDOS_COMBOS(id, nombre)')
     .eq('id', idPedido)
     .single();
 
@@ -78,10 +78,27 @@ export function imprimirComprobante(pedido, esComandaCocina = false, esModificad
 
   // Los renglones de descuento por docena van siempre al final, aunque la base devuelva las líneas en otro
   // orden (pasa en algunos pedidos viejos). sort() es estable: el resto de las líneas no se mueve.
-  itemsAImprimir.sort((a, b) => esItemDescuento(a) - esItemDescuento(b));
+  // Con promos: cada una en su bloque (productos y sus descuentos) y al final lo suelto.
+  itemsAImprimir.sort((a, b) => (a.id_combo ?? Infinity) - (b.id_combo ?? Infinity)
+    || esItemDescuento(a) - esItemDescuento(b)
+    || (a.id_grupo_docena == null) - (b.id_grupo_docena == null));   // primero docena, después promo
 
-  const filasHTML = itemsAImprimir.map(item => {
+  const promos = pedido.TB_DPEDIDOS_COMBOS || [];
+  let promoAnterior;
+  const filaHTML = (item) => {
     const esDescuento = esItemDescuento(item);
+
+    // Descuento de la promo: renglón 999 de un combo, sin grupo de docena.
+    if (esDescuento && item.id_combo != null && item.id_grupo_docena == null) {
+      const unidad = item.TB_BUNIDADES_NEGOCIO?.nombre;
+      return `
+        <div class="linea-item">
+          <span class="cant"></span>
+          <span class="nombre">${esc('Desc. promo' + (unidad ? ' · ' + titularNombre(unidad) : ''))}</span>
+          <span class="precio">${formatearPesos(-Math.abs(item.subTotal))}</span>
+        </div>
+      `;
+    }
 
     // Renglón de descuento exclusivo para el comprobante del cliente
     if (esDescuento) {
@@ -121,6 +138,18 @@ export function imprimirComprobante(pedido, esComandaCocina = false, esModificad
         <span class="precio">${formatearPesos(item.subTotal)}</span>
       </div>
     `;
+  };
+
+  // Encabezado de cada bloque, para que en cocina se sepa qué va junto.
+  const filasHTML = itemsAImprimir.map(item => {
+    let encabezado = '';
+    const idPromo = item.id_combo ?? null;
+    if (promos.length && idPromo !== promoAnterior) {
+      promoAnterior = idPromo;
+      const titulo = idPromo === null ? 'SUELTOS' : `PROMO: ${promos.find(c => c.id === idPromo)?.nombre || ''}`;
+      encabezado = `<div class="linea-item"><strong>${esc(titulo)}</strong></div>`;
+    }
+    return encabezado + filaHTML(item);
   }).join('');
 
   ticketElem.innerHTML = `

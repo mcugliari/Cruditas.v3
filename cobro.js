@@ -312,7 +312,7 @@ function avisarPromo(medio) {
 async function cobrarSinPromo(medio, idCuenta, entregar, monto, afectados) {
   const promo = contexto.promo;
   if (promo.hayPagos) {
-    mostrarNotificacion(`Este pedido ya tiene un pago y el combo no acepta ${medio.nombre}. Elegí otro medio, o anulá el pedido y cargalo de nuevo sin el combo, traspasando la seña.`, 'warning');
+    mostrarNotificacion(`Este pedido ya tiene un pago y la promo no acepta ${medio.nombre}. Elegí otro medio, o anulá el pedido y cargalo de nuevo sin la promo, traspasando la seña.`, 'warning');
     return false;
   }
   const total = await promo.calcular(Number(medio.id), entregar);
@@ -323,7 +323,7 @@ async function cobrarSinPromo(medio, idCuenta, entregar, monto, afectados) {
   const parcial = centavos(monto) < centavos(contexto.total) && centavos(monto) < centavos(total);
   const cobrarAhora = parcial ? monto : total;
   const sigue = await confirmarAccion({
-    titulo: 'El combo no acepta este medio',
+    titulo: 'La promo no acepta este medio',
     mensaje: `${afectados.map(c => c.nombre).join(', ')} no se paga con ${medio.nombre}.\n\nCon la promo: ${formatearPesos(contexto.total)}\nSin la promo: ${formatearPesos(total)}`
       + (parcial ? `\nSe cobra ahora: ${formatearPesos(monto)}` : ''),
     textoConfirmar: `Quitar promo y cobrar ${formatearPesos(cobrarAhora)}`,

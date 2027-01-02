@@ -502,14 +502,19 @@ function htmlVentasPorUnidadNegocio(datos, { letraGrande = false } = {}) {
   const unidadesNegocio = [...(datos.unidades_negocio || [])].sort((a, b) =>
     esOtros(a) - esOtros(b) || String(a.unidad_negocio).localeCompare(String(b.unidad_negocio), 'es', { sensitivity: 'base' }));
 
+  // La columna de promos aparece solo el día en que hubo alguna.
+  const hayPromos = unidadesNegocio.some(g => Number(g.descuento_promo || 0) !== 0);
+
   const filas = unidadesNegocio.map(g => {
     const desc = Number(g.descuento_docena);
+    const promo = Number(g.descuento_promo || 0);   // los cierres anteriores al script 92 no lo traen
     return `
       <tr>
         <td class="font-weight-bold">${esc(nombreUnidadNegocio(g.unidad_negocio))}</td>
         <td class="text-right">${Number(g.unidades)}</td>
         <td class="text-right">${formatearPesos(g.ventas_brutas)}</td>
         <td class="text-right ${desc > 0 ? 'text-danger' : 'text-muted'}">${desc > 0 ? formatearPesos(-desc) : '-'}</td>
+        ${hayPromos ? `<td class="text-right ${promo > 0 ? 'text-danger' : 'text-muted'}">${promo > 0 ? formatearPesos(-promo) : '-'}</td>` : ''}
         <td class="text-right">${formatearPesos(g.neto)}</td>
         <td class="text-right font-weight-bold" style="background:#fff8e1;">${formatearPesos(g.neto_efectivo)}</td>
       </tr>`;
@@ -521,7 +526,7 @@ function htmlVentasPorUnidadNegocio(datos, { letraGrande = false } = {}) {
   const filaOtros = (otros !== 0 || otrosEf !== 0) ? `
       <tr class="text-muted">
         <td>Otros / ajustes<br><span class="${chica}">pedidos sin detalle o editados</span></td>
-        <td class="text-right">-</td><td class="text-right">-</td><td class="text-right">-</td>
+        <td class="text-right">-</td><td class="text-right">-</td><td class="text-right">-</td>${hayPromos ? '<td class="text-right">-</td>' : ''}
         <td class="text-right">${formatearPesos(otros)}</td>
         <td class="text-right" style="background:#fff8e1;">${formatearPesos(otrosEf)}</td>
       </tr>` : '';
@@ -529,6 +534,7 @@ function htmlVentasPorUnidadNegocio(datos, { letraGrande = false } = {}) {
   // Totales de la tabla: unidades, brutas y descuentos suman las unidades de negocio; el neto es el total vendido.
   const sumar = (campo) => unidadesNegocio.reduce((acc, g) => acc + Number(g[campo] || 0), 0);
   const descTotal = sumar('descuento_docena');
+  const promoTotal = sumar('descuento_promo');
 
   return `
     <div class="${chica} font-weight-bold text-uppercase mb-1" ${estilo}>Ventas por unidad de negocio</div>
@@ -537,7 +543,7 @@ function htmlVentasPorUnidadNegocio(datos, { letraGrande = false } = {}) {
         <thead class="text-muted">
           <tr>
             <th>Unidad de negocio</th><th class="text-right">Unid.</th><th class="text-right">Ventas brutas</th>
-            <th class="text-right">Desc. docena</th><th class="text-right">Neto</th>
+            <th class="text-right">Desc. docena</th>${hayPromos ? '<th class="text-right">Desc. promos</th>' : ''}<th class="text-right">Neto</th>
             <th class="text-right" style="background:#fff8e1;">Neto en efectivo</th>
           </tr>
         </thead>
@@ -548,6 +554,7 @@ function htmlVentasPorUnidadNegocio(datos, { letraGrande = false } = {}) {
             <td class="text-right">${sumar('unidades')}</td>
             <td class="text-right">${formatearPesos(sumar('ventas_brutas'))}</td>
             <td class="text-right ${descTotal > 0 ? 'text-danger' : 'text-muted'}">${descTotal > 0 ? formatearPesos(-descTotal) : '-'}</td>
+            ${hayPromos ? `<td class="text-right ${promoTotal > 0 ? 'text-danger' : 'text-muted'}">${promoTotal > 0 ? formatearPesos(-promoTotal) : '-'}</td>` : ''}
             <td class="text-right">${formatearPesos(datos.total)}</td>
             <td class="text-right" style="background:#fff8e1;">${formatearPesos(datos.total_efectivo)}</td>
           </tr>

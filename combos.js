@@ -16,8 +16,6 @@ import { calcularCombo, resumirPedido } from './precios.js';
 import { mostrarAvisoConAccion } from './avisoAccion.js';
 
 export const SECCION_COMBOS = '__combos__';
-const CLAVE_PRUEBA = 'cruditas_combos_prueba';
-
 let ctx = null;
 let promos = [];
 let medios = [];
@@ -25,19 +23,9 @@ let armado = null;   // combo que se está armando: { uid, idPromo, sel: Map(idC
 let contador = 0;
 const nuevoUid = () => `c${Date.now()}-${++contador}`;
 
-// -----------------------------------------------------------------------------
-// Interruptor de prueba: la solapa solo aparece en el equipo donde se activó con ?combos=1
-// (se apaga con ?combos=0). Se quita cuando se habilite la venta (tandas 3 y 4).
-// -----------------------------------------------------------------------------
+// La solapa aparece cuando hay alguna promo vigente para la lista elegida.
 export function combosHabilitados() {
-  try {
-    const p = new URLSearchParams(location.search).get('combos');
-    if (p === '1') localStorage.setItem(CLAVE_PRUEBA, '1');
-    if (p === '0') localStorage.removeItem(CLAVE_PRUEBA);
-    return localStorage.getItem(CLAVE_PRUEBA) === '1';
-  } catch (e) {
-    return false;
-  }
+  return promos.some(vigente);
 }
 
 export async function cargarCombos() {
@@ -138,10 +126,10 @@ function calcular(c) {
   const promo = promoDe(c.idPromo);
   const lineas = sumarPorProducto(c.items).map(i => lineaCalculo(i.id_producto, i.cantidad));
   const calculo = calcularCombo(lineas, promo?.TB_DPROMOCIONES_DESCUENTOS || []);
-  const error = !vigente(promo) ? 'Este combo ya no está disponible. Quitalo del pedido.'
-    : !coincide(promo, c.items) ? 'El combo cambió. Tocá «Editar» para armarlo de nuevo.'
-    : lineas.some(l => !(l.precioUnidad > 0)) ? 'Un producto del combo no tiene precio en esta lista.'
-    : calculo.excede ? 'El descuento supera el precio de los productos. Revisá el combo en Promociones.' : '';
+  const error = !vigente(promo) ? 'Esta promo ya no está disponible. Quitala del pedido.'
+    : !coincide(promo, c.items) ? 'La promo cambió. Tocá «Editar» para armarla de nuevo.'
+    : lineas.some(l => !(l.precioUnidad > 0)) ? 'Un producto de la promo no tiene precio en esta lista.'
+    : calculo.excede ? 'El descuento supera el precio de los productos. Revisá la promo en Promociones.' : '';
   return { ...c, ...calculo, unidades, lineas, error };
 }
 
@@ -217,7 +205,7 @@ export function renderCombos(contenedor, filtro, normalizar) {
       <span class="combo-ahorro">Descuento ${formatearPesos((p.TB_DPROMOCIONES_DESCUENTOS || []).reduce((n, d) => n + Number(d.importe), 0))}</span>
       <span class="combo-armar"><i class="fas fa-plus" aria-hidden="true"></i> Armar</span>
     </button>`).join('')}</div>`
-    : '<p class="text-muted text-center my-4">No hay combos vigentes para esta lista de precios.</p>'}</div>`;
+    : '<p class="text-muted text-center my-4">No hay promos vigentes para esta lista de precios.</p>'}</div>`;
 }
 
 const itemsDelArmado = () => [...armado.sel].flatMap(([idComp, porProducto]) => Object.entries(porProducto)
@@ -227,7 +215,7 @@ const elegidas = (idComp) => Object.values(armado.sel.get(idComp) || {}).reduce(
 
 function abrirArmado(idPromo, entrada = null) {
   const promo = promoDe(idPromo);
-  if (!vigente(promo)) { mostrarNotificacion('Ese combo ya no está disponible para esta lista.', 'warning'); return; }
+  if (!vigente(promo)) { mostrarNotificacion('Esa promo ya no está disponible para esta lista.', 'warning'); return; }
   const sel = new Map(componentes(promo).map(c => [c.id, {}]));
   if (entrada) {
     const lineas = entrada.idCombo ? entrada.lineas.map(l => ({ id_producto: l.idProducto, cantidad: l.cantidad })) : entrada.items;
@@ -283,13 +271,13 @@ function renderArmado(contenedor, filtro, normalizar) {
     ${bloques}
     <div class="combo-pie">
       <div>
-        <strong>Descuento del combo: ${formatearPesos(descuento)}</strong>
-        ${completo ? `<div>Total del combo: <strong>${formatearPesos(calculo.total)}</strong></div>` : '<div>Completá el combo para ver el total.</div>'}
+        <strong>Descuento de la promo: ${formatearPesos(descuento)}</strong>
+        ${completo ? `<div>Total de la promo: <strong>${formatearPesos(calculo.total)}</strong></div>` : '<div>Completá la promo para ver el total.</div>'}
         ${permitidos.length ? `<div class="combo-medios"><i class="fas fa-wallet" aria-hidden="true"></i> Se paga con: ${esc(nombresMedios(permitidos))}</div>` : ''}
       </div>
       <div class="combo-pie-botones">
         <button type="button" class="btn btn-accion btn-accion-peligro" data-combo="cancelar"><i class="fas fa-times"></i> Cancelar</button>
-        <button type="button" class="btn btn-accion btn-accion-ok" data-combo="confirmar"${completo ? '' : ' disabled'}><i class="fas fa-check"></i> ${armado.uid ? 'Guardar combo' : 'Agregar al pedido'}</button>
+        <button type="button" class="btn btn-accion btn-accion-ok" data-combo="confirmar"${completo ? '' : ' disabled'}><i class="fas fa-check"></i> ${armado.uid ? 'Guardar promo' : 'Agregar al pedido'}</button>
       </div>
     </div>
   </div>`;
@@ -298,7 +286,7 @@ function renderArmado(contenedor, filtro, normalizar) {
 function confirmarArmado() {
   const promo = promoDe(armado.idPromo);
   const items = itemsDelArmado();
-  if (!vigente(promo) || !coincide(promo, items)) { mostrarNotificacion('El combo está incompleto o cambió. Armalo de nuevo.', 'warning'); return; }
+  if (!vigente(promo) || !coincide(promo, items)) { mostrarNotificacion('La promo está incompleta o cambió. Armala de nuevo.', 'warning'); return; }
   const entrada = { uid: armado.uid || nuevoUid(), idPromo: promo.id, idLista: ctx.idLista(), nombre: promo.nombre, items };
   const calculada = calcular(entrada);
   if (calculada.error) { mostrarNotificacion(calculada.error, 'warning'); return; }
@@ -307,7 +295,7 @@ function confirmarArmado() {
   const otros = carritoCombos.filter(c => c.uid !== entrada.uid);
   const comunes = mediosComunes([...otros.map(mediosDeEntrada), mediosDePromo(promo)]);
   if (comunes && !comunes.length) {
-    mostrarNotificacion('Este combo no comparte ningún medio de pago con los otros del pedido. Cargalo en un pedido aparte.', 'warning');
+    mostrarNotificacion('Esta promo no comparte ningún medio de pago con las otras del pedido. Cargala en un pedido aparte.', 'warning');
     return;
   }
   // Si se editó un combo guardado pero quedó igual, se conserva el original (con sus precios).
@@ -329,7 +317,7 @@ function avisarSiConviene() {
   const conCombos = resumirPedido(sueltas).total + total;
   const todoSuelto = resumirPedido([...sueltas, ...enCombos]).total;
   if (entradas.length && conCombos > todoSuelto + 0.001) {
-    mostrarNotificacion(`Ojo: con el combo el pedido sale ${formatearPesos(conCombos)} y sin combo ${formatearPesos(todoSuelto)}.`, 'warning');
+    mostrarNotificacion(`Ojo: con la promo el pedido sale ${formatearPesos(conCombos)} y sin promo ${formatearPesos(todoSuelto)}.`, 'warning');
   }
 }
 
@@ -343,7 +331,7 @@ export function htmlCarritoCombos(resumen) {
       </div>
       <ul>${e.lineas.map(l => `<li><span>${l.cantidad} × ${esc(producto(l.idProducto)?.nombre || 'Producto')}</span><span>${formatearPesos(l.cantidad * l.precioUnidad)}</span></li>`).join('')}
         ${e.descDocena > 0 ? `<li class="is-desc"><span>Descuento por docena</span><span>${formatearPesos(-e.descDocena)}</span></li>` : ''}
-        <li class="is-desc"><span>Descuento del combo</span><span>${formatearPesos(-e.descCombo)}</span></li>
+        <li class="is-desc"><span>Descuento de la promo</span><span>${formatearPesos(-e.descCombo)}</span></li>
       </ul>
       ${e.error ? `<p class="pos-cart-combo-error" role="alert"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> ${esc(e.error)}</p>` : ''}
       <div class="pos-cart-combo-botones">
@@ -395,7 +383,7 @@ export function disolverPorCambioDeLista() {
   if (!fuera.length) return;
   setCarritoCombos(carritoCombos.filter(c => c.idLista === idLista));
   fuera.forEach(aSueltos);
-  mostrarNotificacion('Cambió la lista de precios: los productos del combo quedaron sueltos.', 'warning');
+  mostrarNotificacion('Cambió la lista de precios: los productos de la promo quedaron sueltos.', 'warning');
 }
 
 // Combos de un pedido que se abre para editar: se conservan tal como se guardaron.
@@ -437,7 +425,7 @@ export function rearmarCombosDePedido(pedido) {
     const lineas = (pedido.TB_DPEDIDOS || []).filter(l => Number(l.id_combo) === Number(c.id) && Number(l.id_producto) !== 999);
     if (!rearmar(c.id_promocion, c.nombre, lineas)) sueltos++;
   });
-  if (sueltos) mostrarNotificacion('Un combo ya no está disponible: sus productos quedaron sueltos.', 'warning');
+  if (sueltos) mostrarNotificacion('Una promo ya no está disponible: sus productos quedaron sueltos.', 'warning');
 }
 
 export function combosParaBorrador() {
@@ -450,7 +438,7 @@ export function restaurarCombos(guardados) {
     const items = (c.items || []).filter(i => producto(i.id_producto) && Number(i.cantidad) > 0);
     if (!rearmar(c.idPromo, c.nombre, items, items)) sueltos++;
   });
-  if (sueltos) mostrarNotificacion('Un combo del pedido recuperado ya no está disponible: quedó suelto.', 'warning');
+  if (sueltos) mostrarNotificacion('Una promo del pedido recuperado ya no está disponible: sus productos quedaron sueltos.', 'warning');
 }
 
 // ---------------------------------------------------------------- eventos

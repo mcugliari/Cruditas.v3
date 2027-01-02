@@ -1230,7 +1230,7 @@ export async function verDetallePedido(idPedido) {
   try {
     const { data: pedido, error } = await supabaseAdmin
       .from('TB_TPEDIDOS')
-      .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(cantidad, precioUnitario, subTotal, id_unidad_negocio, TB_BUNIDADES_NEGOCIO(nombre), TB_BGRUPOS_DOCENA(nombre), TB_BPRODUCTOS(nombre, TB_BCATEGORIAS(nombre)))')
+      .select('*, TB_BCLIENTES(nombre), TB_DPEDIDOS(cantidad, precioUnitario, subTotal, id_unidad_negocio, id_grupo_docena, id_combo, TB_BUNIDADES_NEGOCIO(nombre), TB_BGRUPOS_DOCENA(nombre), TB_BPRODUCTOS(nombre, TB_BCATEGORIAS(nombre))), TB_DPEDIDOS_COMBOS(id, nombre)')
       .eq('id', idPedido)
       .single();
 
@@ -1294,10 +1294,32 @@ export async function verDetallePedido(idPedido) {
     
     // El renglón de descuento por docena (el que trae `id_unidad_negocio`) va siempre al final, aunque la base
     // devuelva las líneas en otro orden (pasa en algunos pedidos viejos). sort() es estable: el resto no se mueve.
+    // Orden: cada promo en su bloque (productos y después sus descuentos) y al final lo suelto.
     const items = [...(pedido.TB_DPEDIDOS || [])]
-      .sort((a, b) => (a.id_unidad_negocio != null) - (b.id_unidad_negocio != null));
+      .sort((a, b) => (a.id_combo ?? Infinity) - (b.id_combo ?? Infinity)
+        || (a.id_unidad_negocio != null) - (b.id_unidad_negocio != null)
+        || (a.id_grupo_docena == null) - (b.id_grupo_docena == null));   // primero docena, después promo
+    const promos = pedido.TB_DPEDIDOS_COMBOS || [];
+    let promoAnterior;
     const htmlItems = items.length > 0 
       ? items.map(item => {
+          // Encabezado al empezar el bloque de cada promo (y el de lo suelto, si hay promos).
+          let encabezado = '';
+          const idPromo = item.id_combo ?? null;
+          if (promos.length && idPromo !== promoAnterior) {
+            promoAnterior = idPromo;
+            const titulo = idPromo === null ? 'Productos sueltos'
+              : `Promo: ${promos.find(c => c.id === idPromo)?.nombre || ''}`;
+            encabezado = `<tr class="table-warning"><td colspan="4" class="font-weight-bold"><i class="fas fa-tag mr-1"></i> ${esc(titulo)}</td></tr>`;
+          }
+          // Descuento de la promo: renglón 999 de un combo, sin grupo de docena.
+          if (idPromo !== null && item.id_unidad_negocio != null && item.id_grupo_docena == null) {
+            return encabezado + `
+            <tr>
+              <td colspan="3"><strong>Desc. promo · ${esc(titularNombre(item.TB_BUNIDADES_NEGOCIO?.nombre))}</strong></td>
+              <td class="text-right font-weight-bold">${formatearPesos(item.subTotal)}</td>
+            </tr>`;
+          }
           // Renglón de descuento por docena (script 75): una línea por grupo. En ese renglón `cantidad` son las
           // DOCENAS completas (no unidades). Se muestra el grupo de docena; los pedidos anteriores al script 86
           // no lo tienen y muestran la unidad de negocio.
@@ -1311,7 +1333,7 @@ export async function verDetallePedido(idPedido) {
             ? `${item.TB_BPRODUCTOS?.nombre || 'Descuento por Docena'} · ${item.TB_BGRUPOS_DOCENA?.nombre || titularNombre(item.TB_BUNIDADES_NEGOCIO?.nombre)}`
             : (item.TB_BPRODUCTOS?.nombre || 'Producto');
           
-          return `
+          return encabezado + `
             <tr>
               <td>
                 <span class="badge badge-light border mr-1">${esc(nombreCategoria)}</span>

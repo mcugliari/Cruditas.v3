@@ -209,7 +209,7 @@
           <li class="nav-item">
             <a href="#" class="nav-link" data-section="promociones" data-rol-min="DUENO">
               <i class="nav-icon fas fa-gift"></i>
-              <p>Promociones y combos</p>
+              <p>Promociones</p>
             </a>
           </li>
           <li class="nav-item">
@@ -1224,14 +1224,14 @@
     <!-- SECCIÓN: PROMOCIONES Y COMBOS (lo maneja promociones.js · solo Dueño) -->
     <section id="sec-promociones" class="modulo-app d-none">
       <div class="content-header"><div class="container-fluid"><div class="row mb-2 align-items-center">
-        <div class="col-sm-6"><h1 class="m-0 font-weight-bold text-dark"><i class="fas fa-gift mr-2 text-warning"></i>Promociones y combos</h1></div>
+        <div class="col-sm-6"><h1 class="m-0 font-weight-bold text-dark"><i class="fas fa-gift mr-2 text-warning"></i>Promociones</h1></div>
         <div class="col-sm-6 acciones-encabezado">
-          <button type="button" class="btn btn-warning" data-promo="nuevo"><i class="fas fa-plus mr-1"></i>Nuevo combo</button>
+          <button type="button" class="btn btn-warning" data-promo="nuevo"><i class="fas fa-plus mr-1"></i>Nueva promo</button>
         </div>
       </div></div></div>
       <div class="card card-outline card-warning mt-2"><div class="card-body p-0"><div class="table-responsive">
         <table class="table table-hover mb-0">
-          <thead class="bg-light"><tr><th>Combo</th><th>Lista</th><th>Vigencia</th><th>Estado</th><th class="text-right">Acciones</th></tr></thead>
+          <thead class="bg-light"><tr><th>Promo</th><th>Lista</th><th>Vigencia</th><th>Estado</th><th class="text-right">Acciones</th></tr></thead>
           <tbody id="tabla-promos-body"></tbody>
         </table>
       </div></div></div>
@@ -1676,7 +1676,7 @@
                 </table>
               </div>
               <p class="small text-muted mt-2 mb-0">Plata cobrada: cuenta cada cobro o devolución el día en que se registró el pago, no el de la entrega; los traspasos no se incluyen. «Pedidos» son los pedidos con al menos un cobro en ese período (sin los anulados) y el ticket promedio es el neto dividido por esos pedidos. Un pedido cobrado en dos períodos (seña y saldo) se cuenta en cada uno, pero una sola vez en el total del rango. Las semanas van de lunes a domingo y las que quedan cortadas por el rango muestran solo las fechas incluidas.</p>
-              <p class="small text-muted mt-2 mb-0 d-none" id="nota-pp-grupo">Con una unidad de negocio elegida solo cuenta la parte de cada pago que corresponde a los productos de esa unidad: cada pago se reparte entre las líneas del pedido en proporción a lo cobrado y el descuento por docena va a su propia unidad de negocio. «Pedidos» son los que tienen productos de esa unidad: un pedido con varias unidades cuenta en cada una. El neto de la unidad incluye los traspasos de pagos entre pedidos (columna «Traspasos» cuando los hay): si un cliente cambia un pedido de empanadas por uno de pizzas, la plata pasa de un grupo al otro.</p>
+              <p class="small text-muted mt-2 mb-0 d-none" id="nota-pp-grupo">Con una unidad de negocio elegida solo cuenta la parte de cada pago que corresponde a los productos de esa unidad: cada pago se reparte entre las líneas del pedido en proporción a lo cobrado y los descuentos por docena y por promos van a su propia unidad de negocio. «Pedidos» son los que tienen productos de esa unidad: un pedido con varias unidades cuenta en cada una. El neto de la unidad incluye los traspasos de pagos entre pedidos (columna «Traspasos» cuando los hay): si un cliente cambia un pedido de empanadas por uno de pizzas, la plata pasa de un grupo al otro.</p>
               <!-- Resumen por grupo (con «Todos los grupos»): lo dibuja reporteVentasPeriodo.js -->
               <!-- Comparativo por grupo y período (con «Todos los grupos»): una columna por grupo; lo dibuja reporteVentasPeriodo.js -->
               <div id="comparativo-grupos-cobrado" class="mt-3"></div>
@@ -1710,7 +1710,7 @@
                     </tfoot>
                   </table>
                 </div>
-                <p class="small text-muted mt-2 mb-0">Cantidades, sin importes: cuenta cada pedido el día en que pasó a «Entregado», aunque todavía no se haya cobrado. No incluye pedidos anulados ni el descuento por docena. Las unidades son las del pedido, enteras. Las docenas son las unidades de los productos que permiten docena divididas por 12. Un pedido sin registro de entrega en su historial no aparece. Las semanas van de lunes a domingo y las que quedan cortadas por el rango muestran solo las fechas incluidas.</p>
+                <p class="small text-muted mt-2 mb-0">Cantidades, sin importes: cuenta cada pedido el día en que pasó a «Entregado», aunque todavía no se haya cobrado. No incluye pedidos anulados ni los descuentos. Las unidades son las del pedido, enteras. Las docenas son las unidades de los productos que permiten docena divididas por 12. Un pedido sin registro de entrega en su historial no aparece. Las semanas van de lunes a domingo y las que quedan cortadas por el rango muestran solo las fechas incluidas.</p>
                 <p class="small text-muted mt-2 mb-0 d-none" id="nota-ee-grupo">Con una unidad de negocio elegida solo se cuentan sus productos, y «Pedidos entregados» son los que tienen productos de esa unidad: un pedido con varias unidades cuenta en cada una.</p>
                 <!-- Resumen por grupo (con «Todos los grupos»): lo dibuja reporteVentasPeriodo.js -->
                 <!-- Comparativo por grupo y período (con «Todos los grupos»): una columna por grupo; lo dibuja reporteVentasPeriodo.js -->
@@ -2720,7 +2720,7 @@
     <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
       <div class="modal-content">
         <div class="modal-header bg-warning">
-          <h5 class="modal-title font-weight-bold" id="promo-titulo">Nuevo combo</h5>
+          <h5 class="modal-title font-weight-bold" id="promo-titulo">Nueva promo</h5>
           <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
         </div>
         <div class="modal-body">
